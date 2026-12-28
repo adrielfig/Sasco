@@ -1,4 +1,4 @@
-// The fixed link: passes everything on to the current address of the tunnel, given by sasco.ps1 in TUNNEL.
+// The fixed link: passes everything on to the current address of the tunnel, given by src/tunnel.rs in TUNNEL.
 export default {
   async fetch(request, env) {
     const { pathname, search } = new URL(request.url);

@@ -57,6 +57,8 @@ pwsh android/build.ps1 sasco.<sua conta>.workers.dev
 
 Depois disso, o site oferece o aplicativo a quem entra por um celular Android. A primeira vez cria a chave `android/sasco.keystore`: guarde uma cópia, porque sem ela não dá para atualizar o aplicativo de quem já o tem.
 
+O aplicativo procura versões novas no GitHub e oferece a atualização. O arquivo novo vem do seu site, então gere o aplicativo de novo depois de cada versão.
+
 ## Bom saber
 
 - As salas ficam só na memória. Fechar o servidor apaga as salas e os vídeos.

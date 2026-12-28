@@ -39,7 +39,9 @@ foreach ($target in $targets.Keys) {
 Set-Content $out\res\values\host.xml "<resources><string name=`"host`">$Site</string></resources>"
 & $tools\aapt2 compile --dir res -o $out\res.zip
 & $tools\aapt2 compile --dir $out\res -o $out\host.zip
-& $tools\aapt2 link $out\res.zip $out\host.zip -I $platform --manifest AndroidManifest.xml --java $out\gen -o $out\app.zip
+$version = (Select-String '^version = "(.+)"' Cargo.toml).Matches[0].Groups[1].Value
+$code = [version]$version | ForEach-Object { $_.Major * 10000 + $_.Minor * 100 + $_.Build }
+& $tools\aapt2 link $out\res.zip $out\host.zip -I $platform --manifest AndroidManifest.xml --version-name $version --version-code $code --java $out\gen -o $out\app.zip
 $sources = (Get-ChildItem java, $out\gen -Recurse -Filter *.java).FullName
 & $java\bin\javac -encoding UTF-8 -source 17 -target 17 '-Xlint:-options,-deprecation' -classpath $platform -d $out\classes $sources
 & $tools\d8.bat --release --min-api 29 --lib $platform --output $out (Get-ChildItem $out\classes -Recurse -Filter *.class).FullName

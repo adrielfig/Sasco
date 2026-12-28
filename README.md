@@ -57,6 +57,8 @@ pwsh android/build.ps1 sasco.<your account>.workers.dev
 
 The website then offers the app to those who enter from an Android phone. The first build creates the key `android/sasco.keystore`: keep a copy of it, because without it you cannot update the app of those who already have it.
 
+The app looks for new versions on GitHub and offers to update itself. The new file comes from your website, so build the app again after each release.
+
 ## Good to know
 
 - Rooms are kept only in memory. Closing the server erases the rooms and the videos.

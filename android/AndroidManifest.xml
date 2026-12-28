@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="app.sasco"
-    android:versionCode="1"
-    android:versionName="1.0.0">
+    package="app.sasco">
 
     <!-- 29 is the first Android that allows capturing the sound of apps. -->
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
@@ -13,6 +11,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:icon="@drawable/icon"

@@ -57,6 +57,8 @@ pwsh android/build.ps1 sasco.<dein Konto>.workers.dev
 
 Danach bietet die Website die App allen an, die mit einem Android-Handy eintreten. Beim ersten Mal entsteht der Schlüssel `android/sasco.keystore`: Bewahre eine Kopie auf, denn ohne ihn kannst du die App bei denen, die sie schon haben, nicht aktualisieren.
 
+Die App sucht auf GitHub nach neuen Versionen und bietet an, sich zu aktualisieren. Die neue Datei kommt von deiner Website, also erstelle die App nach jedem Release neu.
+
 ## Gut zu wissen
 
 - Räume bleiben nur im Arbeitsspeicher. Wird der Server beendet, sind die Räume und die Videos gelöscht.

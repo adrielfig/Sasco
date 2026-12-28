@@ -53,6 +53,7 @@ public class MainActivity extends Activity {
 
         ScreenService.onSharing = active -> page.evaluateJavascript("onAppScreen(" + active + ")", null);
         open(getIntent());
+        Update.check(this);
     }
 
     @Override
@@ -158,7 +159,9 @@ public class MainActivity extends Activity {
         @Override
         public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> answer, FileChooserParams params) {
             fileRequest = answer;
-            startActivityForResult(params.createIntent(), FILE);
+            // The gallery does not tell the date of a video, and without a fixed date the WebView thinks
+            // that the file changed and refuses to read it. This other chooser tells it.
+            startActivityForResult(params.createIntent().setAction(Intent.ACTION_OPEN_DOCUMENT), FILE);
             return true;
         }
 

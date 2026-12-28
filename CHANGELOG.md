@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1
+
+- The Android app offers to update itself when there is a new version.
+- Videos from the phone's gallery upload again in the Android app.
+- On narrow phones, the part that chooses the video fits the screen.
+
 ## 1.0.0
 
 First release.

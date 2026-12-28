@@ -57,6 +57,8 @@ pwsh android/build.ps1 sasco.<votre compte>.workers.dev
 
 Le site propose ensuite l'application à ceux qui entrent depuis un téléphone Android. La première compilation crée la clé `android/sasco.keystore` : gardez-en une copie, car sans elle vous ne pourrez pas mettre à jour l'application de ceux qui l'ont déjà.
 
+L'application cherche les nouvelles versions sur GitHub et propose de se mettre à jour. Le nouveau fichier vient de votre site : recréez donc l'application après chaque version.
+
 ## Bon à savoir
 
 - Les salons ne sont gardés qu'en mémoire. Fermer le serveur efface les salons et les vidéos.

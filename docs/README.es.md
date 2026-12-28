@@ -57,6 +57,8 @@ pwsh android/build.ps1 sasco.<tu cuenta>.workers.dev
 
 Después, el sitio ofrece la aplicación a quien entra desde un móvil Android. La primera compilación crea la clave `android/sasco.keystore`: guarda una copia, porque sin ella no podrás actualizar la aplicación de quienes ya la tienen.
 
+La aplicación busca versiones nuevas en GitHub y ofrece actualizarse. El archivo nuevo sale de tu sitio web, así que vuelve a generar la aplicación después de cada versión.
+
 ## Conviene saber
 
 - Las salas se guardan solo en la memoria. Cerrar el servidor borra las salas y los vídeos.

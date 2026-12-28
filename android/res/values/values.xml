@@ -2,6 +2,9 @@
 <resources>
     <string name="name">Sasco</string>
     <string name="sharing">Sharing your screen</string>
+    <string name="new_version">Sasco %s is available.</string>
+    <string name="update">Update</string>
+    <string name="later">Later</string>
 
     <color name="background">#170c0e</color>
     <color name="red">#d8443a</color>

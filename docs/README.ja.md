@@ -6,7 +6,8 @@
 
 離れた友だちと一緒に動画を見られます。部屋はリンクで開きます。
 
-![Windows](https://img.shields.io/badge/server-Windows-3b6ea8)
+[![Release](https://img.shields.io/github/v/release/adrielfig/Sasco?color=ffcf8f)](https://github.com/adrielfig/Sasco/releases/latest)
+![Windows](https://img.shields.io/badge/server-Windows%20x64-3b6ea8)
 ![Android](https://img.shields.io/badge/app-Android%2010%2B-d8443a)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4c9a6a)](../LICENSE)
 
@@ -14,7 +15,7 @@
 
 <img src="../assets/preview/ja.png" width="720" alt="Sasco の部屋：動画、参加者、チャット">
 
-**[はじめる](#はじめ方)**
+**[ダウンロード](https://github.com/adrielfig/Sasco/releases/latest)**
 
 </div>
 
@@ -26,31 +27,24 @@
 - **画面の共有。** 映像と音声を、パソコンでは Chrome か Edge から、Android ではアプリから共有できます。
 - **ボイスとチャット。** 見ながら話せて、音量は人ごとに調整できます。全画面では、参加者とチャットが動画の上に表示されます。
 - **Android アプリ。** スマートフォンではウェブサイトから画面を取り込めないため、サイトが専用アプリを案内します。取り込み、エンコード、送信は Rust で書かれています。
+- **サーバーのウィンドウ。** オンとオフの切り替え、リンクのコピー、開いている部屋と参加者の確認ができます。
 - **家庭の回線のために。** 回線が遅い人は、遅れていく代わりに映像を間引きます。アップロードは、接続が切れても続きから再開します。
 - **ドメインなしの固定リンク。** 自分のパソコンで動き、無料の Cloudflare アカウントだけで使えます。ルーターのポートを開ける必要はありません。
 - **8 言語に対応。** 英語、ドイツ語、スペイン語、フランス語、ポルトガル語、中国語、日本語、韓国語。サイトとアプリは端末の言語か、選んだ言語で表示され、同じ部屋でもそれぞれが自分の言語で読めます。
 
 ## はじめ方
 
-Windows パソコンに、[Rust](https://rustup.rs) 1.89 以降、[FFmpeg](https://ffmpeg.org)、[cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)、[Node.js](https://nodejs.org)、[PowerShell 7](https://learn.microsoft.com/powershell/) を入れてください。無料の [Cloudflare](https://dash.cloudflare.com/sign-up) アカウントも必要です。
+64 ビット版 Windows のパソコンが必要です。Sasco が使うプログラムを入れてください。
 
-1. コードをダウンロードし、Cloudflare にログインします。最初の一度だけです。
+```powershell
+winget install Gyan.FFmpeg Cloudflare.cloudflared OpenJS.NodeJS.LTS
+```
 
-   ```powershell
-   git clone https://github.com/adrielfig/Sasco.git
-   cd Sasco
-   npx wrangler@4 login
-   ```
+1. [最新リリース](https://github.com/adrielfig/Sasco/releases/latest)から `Sasco.zip` をダウンロードし、展開して `sasco.exe` を開きます。
+2. 「**オンにする**」をクリックし、次に「**開く**」をクリックします。部屋を作ってリンクを送ります。
+3. いつも同じリンクにするには、「**固定リンクを設定する**」をクリックして [Cloudflare](https://dash.cloudflare.com/sign-up) にログインします。アカウントは無料です。
 
-2. Sasco を起動します。Ctrl+C で終了します。
-
-   ```powershell
-   pwsh sasco.ps1
-   ```
-
-3. `https://sasco.<アカウント名>.workers.dev` を開き、部屋を作ってリンクを送ります。
-
-自分のパソコンだけで使うには、`cargo run --release` を実行し、http://localhost:3000 を開きます。
+FFmpeg は動画ファイルの再生に、cloudflared はリンクを開くために使います。Node.js は固定リンクだけに必要です。Windows 10 で動作を確認しました。プログラムは署名されていないため、最初に Windows の警告が出ることがあります。
 
 ## Android アプリ
 
@@ -70,7 +64,15 @@ pwsh android/build.ps1 sasco.<アカウント名>.workers.dev
 - 映像や音声の取り込みを許可しないアプリや、YouTube の外では再生できない動画があります。
 - 部屋のリンクを持つ人はその部屋に入れ、サイトのアドレスを知る人は部屋を開けます。
 
-## コード
+## ソースからビルド
+
+[Rust](https://rustup.rs) 1.89 以降と、Visual Studio の C++ ビルドツールが必要です。
+
+```powershell
+git clone https://github.com/adrielfig/Sasco.git
+cd Sasco
+cargo run --release
+```
 
 | 場所 | 内容 |
 | --- | --- |
@@ -79,7 +81,7 @@ pwsh android/build.ps1 sasco.<アカウント名>.workers.dev
 | [`android/src/`](../android/src) | スマートフォンの画面の取り込み、エンコード、送信（Rust） |
 | [`android/java/`](../android/java) | Android が Java を求めるウィンドウとサービス |
 | [`link/`](../link) | Cloudflare で動く固定リンク |
-| [`sasco.ps1`](../sasco.ps1) | すべてを起動 |
+| [`panel/`](../panel) | サーバーのウィンドウ |
 
 言語を追加するには、[`public/i18n.js`](../public/i18n.js) にその言語のブロックを書きます。
 

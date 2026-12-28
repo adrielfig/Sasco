@@ -6,7 +6,8 @@
 
 和远方的朋友一起看视频，打开链接就能进入房间。
 
-![Windows](https://img.shields.io/badge/server-Windows-3b6ea8)
+[![Release](https://img.shields.io/github/v/release/adrielfig/Sasco?color=ffcf8f)](https://github.com/adrielfig/Sasco/releases/latest)
+![Windows](https://img.shields.io/badge/server-Windows%20x64-3b6ea8)
 ![Android](https://img.shields.io/badge/app-Android%2010%2B-d8443a)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4c9a6a)](../LICENSE)
 
@@ -14,7 +15,7 @@
 
 <img src="../assets/preview/zh-CN.png" width="720" alt="Sasco 的房间：视频、成员和聊天">
 
-**[开始使用](#开始使用)**
+**[下载](https://github.com/adrielfig/Sasco/releases/latest)**
 
 </div>
 
@@ -26,31 +27,24 @@
 - **共享屏幕。** 画面和声音一起共享，电脑上使用 Chrome 或 Edge，Android 上使用应用。
 - **语音和聊天。** 边看边聊，每个人的音量可以单独调节。全屏时，成员和聊天显示在视频上方。
 - **Android 应用。** 手机不允许网站录制屏幕，所以网站提供了自己的应用。录制、编码和发送都用 Rust 编写。
+- **服务器窗口。** 开启和关闭服务器，复制链接，查看哪些房间已打开、谁在里面。
 - **适合家庭网络。** 网速慢的人会跳过一些画面，而不是越来越落后；网络断开后，上传会接着继续。
 - **固定链接，无需域名。** 它在你的电脑上运行，只需一个免费的 Cloudflare 账号，不用在路由器上开放端口。
 - **8 种语言。** 英语、德语、西班牙语、法语、葡萄牙语、中文、日语和韩语。网站和应用会跟随设备的语言，也可以自己选择；同一个房间里，每个人都能看到自己的语言。
 
 ## 开始使用
 
-你需要一台 Windows 电脑，并安装 [Rust](https://rustup.rs) 1.89 或更新版本、[FFmpeg](https://ffmpeg.org)、[cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)、[Node.js](https://nodejs.org) 和 [PowerShell 7](https://learn.microsoft.com/powershell/)，还需要一个免费的 [Cloudflare](https://dash.cloudflare.com/sign-up) 账号。
+你需要一台 64 位 Windows 电脑。先安装 Sasco 使用的程序：
 
-1. 下载代码并登录 Cloudflare。只需要做一次。
+```powershell
+winget install Gyan.FFmpeg Cloudflare.cloudflared OpenJS.NodeJS.LTS
+```
 
-   ```powershell
-   git clone https://github.com/adrielfig/Sasco.git
-   cd Sasco
-   npx wrangler@4 login
-   ```
+1. 从[最新版本](https://github.com/adrielfig/Sasco/releases/latest)下载 `Sasco.zip`，解压后打开 `sasco.exe`。
+2. 点击**开启**，再点击**打开**。创建房间并发送链接。
+3. 如果想让链接保持不变，请点击**设置固定链接**并登录 [Cloudflare](https://dash.cloudflare.com/sign-up)。账号是免费的。
 
-2. 启动 Sasco。按 Ctrl+C 关闭。
-
-   ```powershell
-   pwsh sasco.ps1
-   ```
-
-3. 打开 `https://sasco.<你的账号>.workers.dev`，创建房间并发送链接。
-
-如果只在自己的电脑上使用，请运行 `cargo run --release`，然后打开 http://localhost:3000 。
+FFmpeg 用来播放视频文件，cloudflared 用来打开链接，Node.js 只用于固定链接。已在 Windows 10 上测试。程序没有签名，第一次打开时 Windows 可能会显示警告。
 
 ## Android 应用
 
@@ -70,7 +64,15 @@ pwsh android/build.ps1 sasco.<你的账号>.workers.dev
 - 有些应用不允许录制自己的画面或声音，有些 YouTube 视频不能在 YouTube 以外播放。
 - 有房间链接的人都能进入该房间，知道你网站地址的人都能打开房间。
 
-## 代码
+## 从源代码构建
+
+你需要 [Rust](https://rustup.rs) 1.89 或更新版本，以及 Visual Studio 的 C++ 生成工具。
+
+```powershell
+git clone https://github.com/adrielfig/Sasco.git
+cd Sasco
+cargo run --release
+```
 
 | 位置 | 内容 |
 | --- | --- |
@@ -79,7 +81,7 @@ pwsh android/build.ps1 sasco.<你的账号>.workers.dev
 | [`android/src/`](../android/src) | 手机屏幕的录制、编码和发送，用 Rust 编写 |
 | [`android/java/`](../android/java) | Android 要求用 Java 编写的窗口和服务 |
 | [`link/`](../link) | 固定链接，在 Cloudflare 上运行 |
-| [`sasco.ps1`](../sasco.ps1) | 启动所有部分 |
+| [`panel/`](../panel) | 服务器窗口 |
 
 要添加语言，请在 [`public/i18n.js`](../public/i18n.js) 中写入对应的内容。
 

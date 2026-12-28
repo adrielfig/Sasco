@@ -6,7 +6,8 @@
 
 Watch videos together with friends who are far away, in a room that opens with a link.
 
-![Windows](https://img.shields.io/badge/server-Windows-3b6ea8)
+[![Release](https://img.shields.io/github/v/release/adrielfig/Sasco?color=ffcf8f)](https://github.com/adrielfig/Sasco/releases/latest)
+![Windows](https://img.shields.io/badge/server-Windows%20x64-3b6ea8)
 ![Android](https://img.shields.io/badge/app-Android%2010%2B-d8443a)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4c9a6a)](LICENSE)
 
@@ -14,7 +15,7 @@ Watch videos together with friends who are far away, in a room that opens with a
 
 <img src="assets/preview/en.png" width="720" alt="The room in Sasco: the video, the people and the chat">
 
-**[Get started](#getting-started)**
+**[Download](https://github.com/adrielfig/Sasco/releases/latest)**
 
 </div>
 
@@ -26,31 +27,24 @@ Watch videos together with friends who are far away, in a room that opens with a
 - **Share your screen.** With picture and sound, from Chrome or Edge on a computer, or from the app on Android.
 - **Voice and chat.** Talk while you watch, with a separate volume for each person. In full screen, the people and the chat go on top of the video.
 - **An Android app.** Phones do not let websites capture the screen, so the website offers its own app. The capture, the encoding and the sending are written in Rust.
+- **A window for the server.** Turn it on and off, copy the link, and see which rooms are open and who is in them.
 - **Made for home internet.** Those with a slow connection skip images instead of falling behind, and an upload goes on after the internet drops.
 - **A fixed link, without a domain.** It runs on your computer, behind a free Cloudflare account, without opening ports on your router.
 - **8 languages.** English, German, Spanish, French, Portuguese, Chinese, Japanese and Korean. The website and the app follow the language of the device, or the one you choose, and everyone in a room reads it in their own.
 
 ## Getting started
 
-You need a Windows PC with [Rust](https://rustup.rs) 1.89 or newer, [FFmpeg](https://ffmpeg.org), [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/), [Node.js](https://nodejs.org) and [PowerShell 7](https://learn.microsoft.com/powershell/), and a free [Cloudflare](https://dash.cloudflare.com/sign-up) account.
+You need a PC with 64-bit Windows. Install the programs that Sasco uses:
 
-1. Download the code and sign in to Cloudflare. This is only needed once.
+```powershell
+winget install Gyan.FFmpeg Cloudflare.cloudflared OpenJS.NodeJS.LTS
+```
 
-   ```powershell
-   git clone https://github.com/adrielfig/Sasco.git
-   cd Sasco
-   npx wrangler@4 login
-   ```
+1. Download `Sasco.zip` from the [latest release](https://github.com/adrielfig/Sasco/releases/latest), extract it and open `sasco.exe`.
+2. Click **Turn on**, then **Open**. Create a room and send its link.
+3. To have the same link every time, click **Set up the fixed link** and sign in to [Cloudflare](https://dash.cloudflare.com/sign-up). The account is free.
 
-2. Start Sasco. Ctrl+C turns it off.
-
-   ```powershell
-   pwsh sasco.ps1
-   ```
-
-3. Open `https://sasco.<your account>.workers.dev`, create a room and send its link.
-
-To use it only on your computer, run `cargo run --release` and open http://localhost:3000.
+FFmpeg plays video files, cloudflared opens the link and Node.js is only for the fixed link. Tested on Windows 10. The program is not signed, so Windows may show a warning the first time.
 
 ## Android app
 
@@ -70,7 +64,15 @@ The website then offers the app to those who enter from an Android phone. The fi
 - Some apps do not let their picture or sound be captured, and some YouTube videos do not play outside YouTube.
 - Anyone with the link of a room can enter it, and anyone with the address of your website can open a room.
 
-## The code
+## Build from source
+
+You need [Rust](https://rustup.rs) 1.89 or newer and the Visual Studio C++ build tools.
+
+```powershell
+git clone https://github.com/adrielfig/Sasco.git
+cd Sasco
+cargo run --release
+```
 
 | Where | What |
 | --- | --- |
@@ -79,7 +81,7 @@ The website then offers the app to those who enter from an Android phone. The fi
 | [`android/src/`](android/src) | Capture, encoding and sending of the phone's screen, in Rust |
 | [`android/java/`](android/java) | The window and the service that Android requires in Java |
 | [`link/`](link) | The fixed link, which runs on Cloudflare |
-| [`sasco.ps1`](sasco.ps1) | Starts everything |
+| [`panel/`](panel) | The window of the server |
 
 To add a language, write its block in [`public/i18n.js`](public/i18n.js).
 

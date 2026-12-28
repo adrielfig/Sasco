@@ -6,7 +6,8 @@
 
 Assista a vídeos junto com amigos que estão longe, em uma sala que abre com um link.
 
-![Windows](https://img.shields.io/badge/server-Windows-3b6ea8)
+[![Release](https://img.shields.io/github/v/release/adrielfig/Sasco?color=ffcf8f)](https://github.com/adrielfig/Sasco/releases/latest)
+![Windows](https://img.shields.io/badge/server-Windows%20x64-3b6ea8)
 ![Android](https://img.shields.io/badge/app-Android%2010%2B-d8443a)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4c9a6a)](../LICENSE)
 
@@ -14,7 +15,7 @@ Assista a vídeos junto com amigos que estão longe, em uma sala que abre com um
 
 <img src="../assets/preview/pt-BR.png" width="720" alt="A sala do Sasco: o vídeo, as pessoas e o chat">
 
-**[Começar](#como-começar)**
+**[Baixar](https://github.com/adrielfig/Sasco/releases/latest)**
 
 </div>
 
@@ -26,31 +27,24 @@ Assista a vídeos junto com amigos que estão longe, em uma sala que abre com um
 - **Compartilhe a tela.** Com imagem e som, pelo Chrome ou Edge no computador, ou pelo aplicativo no Android.
 - **Voz e chat.** Conversem enquanto assistem, com um volume separado para cada pessoa. Em tela cheia, as pessoas e o chat ficam por cima do vídeo.
 - **Um aplicativo para Android.** Celulares não deixam sites capturarem a tela, então o site oferece um aplicativo próprio. A captura, a codificação e o envio são escritos em Rust.
+- **Uma janela para o servidor.** Ligue e desligue, copie o link e veja quais salas estão abertas e quem está nelas.
 - **Feito para a internet de casa.** Quem está com a conexão lenta pula imagens em vez de ficar atrasado, e um envio continua depois que a internet cai.
 - **Um link fixo, sem domínio.** Roda no seu computador, com uma conta gratuita da Cloudflare, sem abrir portas no roteador.
 - **8 idiomas.** Inglês, alemão, espanhol, francês, português, chinês, japonês e coreano. O site e o aplicativo seguem o idioma do aparelho, ou o que você escolher, e na mesma sala cada pessoa lê no seu.
 
 ## Como começar
 
-Você precisa de um PC com Windows, [Rust](https://rustup.rs) 1.89 ou mais novo, [FFmpeg](https://ffmpeg.org), [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/), [Node.js](https://nodejs.org) e [PowerShell 7](https://learn.microsoft.com/powershell/), e de uma conta gratuita na [Cloudflare](https://dash.cloudflare.com/sign-up).
+Você precisa de um PC com Windows de 64 bits. Instale os programas que o Sasco usa:
 
-1. Baixe o código e entre na Cloudflare. Só é preciso na primeira vez.
+```powershell
+winget install Gyan.FFmpeg Cloudflare.cloudflared OpenJS.NodeJS.LTS
+```
 
-   ```powershell
-   git clone https://github.com/adrielfig/Sasco.git
-   cd Sasco
-   npx wrangler@4 login
-   ```
+1. Baixe o `Sasco.zip` da [versão mais recente](https://github.com/adrielfig/Sasco/releases/latest), extraia e abra o `sasco.exe`.
+2. Clique em **Ligar** e depois em **Abrir**. Crie uma sala e mande o link dela.
+3. Para ter sempre o mesmo link, clique em **Configurar o link fixo** e entre na [Cloudflare](https://dash.cloudflare.com/sign-up). A conta é gratuita.
 
-2. Ligue o Sasco. Ctrl+C desliga.
-
-   ```powershell
-   pwsh sasco.ps1
-   ```
-
-3. Abra `https://sasco.<sua conta>.workers.dev`, crie uma sala e mande o link dela.
-
-Para usar só no seu computador, rode `cargo run --release` e abra http://localhost:3000.
+O FFmpeg toca os arquivos de vídeo, o cloudflared abre o link e o Node.js é só para o link fixo. Testado no Windows 10. O programa não é assinado, então o Windows pode mostrar um aviso na primeira vez.
 
 ## Aplicativo para Android
 
@@ -70,7 +64,15 @@ Depois disso, o site oferece o aplicativo a quem entra por um celular Android. A
 - Alguns aplicativos não deixam capturar a imagem ou o som deles, e alguns vídeos do YouTube não tocam fora do YouTube.
 - Quem tiver o link de uma sala pode entrar nela, e quem tiver o endereço do seu site pode abrir uma sala.
 
-## O código
+## Compilar a partir do código
+
+Você precisa do [Rust](https://rustup.rs) 1.89 ou mais novo e das ferramentas de C++ do Visual Studio.
+
+```powershell
+git clone https://github.com/adrielfig/Sasco.git
+cd Sasco
+cargo run --release
+```
 
 | Onde | O quê |
 | --- | --- |
@@ -79,7 +81,7 @@ Depois disso, o site oferece o aplicativo a quem entra por um celular Android. A
 | [`android/src/`](../android/src) | Captura, codificação e envio da tela do celular, em Rust |
 | [`android/java/`](../android/java) | A janela e o serviço que o Android exige em Java |
 | [`link/`](../link) | O link fixo, que roda na Cloudflare |
-| [`sasco.ps1`](../sasco.ps1) | Liga tudo |
+| [`panel/`](../panel) | A janela do servidor |
 
 Para adicionar um idioma, escreva o bloco dele em [`public/i18n.js`](../public/i18n.js).
 

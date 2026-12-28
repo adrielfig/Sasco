@@ -6,7 +6,8 @@
 
 Schau Videos zusammen mit Freunden, die weit weg sind, in einem Raum, der sich mit einem Link öffnet.
 
-![Windows](https://img.shields.io/badge/server-Windows-3b6ea8)
+[![Release](https://img.shields.io/github/v/release/adrielfig/Sasco?color=ffcf8f)](https://github.com/adrielfig/Sasco/releases/latest)
+![Windows](https://img.shields.io/badge/server-Windows%20x64-3b6ea8)
 ![Android](https://img.shields.io/badge/app-Android%2010%2B-d8443a)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4c9a6a)](../LICENSE)
 
@@ -14,7 +15,7 @@ Schau Videos zusammen mit Freunden, die weit weg sind, in einem Raum, der sich m
 
 <img src="../assets/preview/de.png" width="720" alt="Der Raum in Sasco: das Video, die Personen und der Chat">
 
-**[Loslegen](#erste-schritte)**
+**[Herunterladen](https://github.com/adrielfig/Sasco/releases/latest)**
 
 </div>
 
@@ -26,31 +27,24 @@ Schau Videos zusammen mit Freunden, die weit weg sind, in einem Raum, der sich m
 - **Bildschirm teilen.** Mit Bild und Ton, aus Chrome oder Edge am Computer oder aus der App unter Android.
 - **Sprache und Chat.** Unterhaltet euch beim Schauen, mit eigener Lautstärke für jede Person. Im Vollbild liegen die Personen und der Chat über dem Video.
 - **Eine Android-App.** Handys lassen Websites den Bildschirm nicht aufnehmen, deshalb bietet die Website eine eigene App an. Aufnahme, Kodierung und Versand sind in Rust geschrieben.
+- **Ein Fenster für den Server.** Schalte ihn ein und aus, kopiere den Link und sieh, welche Räume offen sind und wer darin ist.
 - **Für das Internet zu Hause gemacht.** Bei langsamer Verbindung werden Bilder übersprungen, statt zurückzufallen, und ein Upload geht nach einem Ausfall des Internets weiter.
 - **Ein fester Link, ohne Domain.** Es läuft auf deinem Computer, mit einem kostenlosen Cloudflare-Konto und ohne offene Ports am Router.
 - **8 Sprachen.** Englisch, Deutsch, Spanisch, Französisch, Portugiesisch, Chinesisch, Japanisch und Koreanisch. Website und App folgen der Sprache des Geräts oder der, die du wählst, und in einem Raum liest jeder alles in seiner eigenen.
 
 ## Erste Schritte
 
-Du brauchst einen Windows-PC mit [Rust](https://rustup.rs) 1.89 oder neuer, [FFmpeg](https://ffmpeg.org), [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/), [Node.js](https://nodejs.org) und [PowerShell 7](https://learn.microsoft.com/powershell/) sowie ein kostenloses [Cloudflare](https://dash.cloudflare.com/sign-up)-Konto.
+Du brauchst einen PC mit 64-Bit-Windows. Installiere die Programme, die Sasco nutzt:
 
-1. Lade den Code herunter und melde dich bei Cloudflare an. Das ist nur einmal nötig.
+```powershell
+winget install Gyan.FFmpeg Cloudflare.cloudflared OpenJS.NodeJS.LTS
+```
 
-   ```powershell
-   git clone https://github.com/adrielfig/Sasco.git
-   cd Sasco
-   npx wrangler@4 login
-   ```
+1. Lade `Sasco.zip` aus dem [neuesten Release](https://github.com/adrielfig/Sasco/releases/latest) herunter, entpacke es und öffne `sasco.exe`.
+2. Klicke auf **Einschalten** und dann auf **Öffnen**. Erstelle einen Raum und verschicke seinen Link.
+3. Damit der Link immer gleich bleibt, klicke auf **Festen Link einrichten** und melde dich bei [Cloudflare](https://dash.cloudflare.com/sign-up) an. Das Konto ist kostenlos.
 
-2. Starte Sasco. Strg+C beendet es.
-
-   ```powershell
-   pwsh sasco.ps1
-   ```
-
-3. Öffne `https://sasco.<dein Konto>.workers.dev`, erstelle einen Raum und verschicke seinen Link.
-
-Um es nur auf deinem Computer zu nutzen, führe `cargo run --release` aus und öffne http://localhost:3000.
+FFmpeg spielt Videodateien ab, cloudflared öffnet den Link, und Node.js ist nur für den festen Link. Getestet unter Windows 10. Das Programm ist nicht signiert, daher zeigt Windows beim ersten Mal vielleicht eine Warnung.
 
 ## Android-App
 
@@ -70,7 +64,15 @@ Danach bietet die Website die App allen an, die mit einem Android-Handy eintrete
 - Manche Apps lassen ihr Bild oder ihren Ton nicht aufnehmen, und manche YouTube-Videos laufen nicht außerhalb von YouTube.
 - Wer den Link eines Raums hat, kann ihn betreten, und wer die Adresse deiner Website hat, kann einen Raum öffnen.
 
-## Der Code
+## Aus dem Quellcode erstellen
+
+Du brauchst [Rust](https://rustup.rs) 1.89 oder neuer und die C++-Build-Tools von Visual Studio.
+
+```powershell
+git clone https://github.com/adrielfig/Sasco.git
+cd Sasco
+cargo run --release
+```
 
 | Wo | Was |
 | --- | --- |
@@ -79,7 +81,7 @@ Danach bietet die Website die App allen an, die mit einem Android-Handy eintrete
 | [`android/src/`](../android/src) | Aufnahme, Kodierung und Versand des Handybildschirms, in Rust |
 | [`android/java/`](../android/java) | Das Fenster und der Dienst, die Android in Java verlangt |
 | [`link/`](../link) | Der feste Link, der bei Cloudflare läuft |
-| [`sasco.ps1`](../sasco.ps1) | Startet alles |
+| [`panel/`](../panel) | Das Fenster des Servers |
 
 Um eine Sprache hinzuzufügen, schreibe ihren Block in [`public/i18n.js`](../public/i18n.js).
 

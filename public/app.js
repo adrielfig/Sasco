@@ -211,7 +211,12 @@ function showSharedScreen() {
 $('share-screen').hidden = !canShareScreen;
 
 // Phones do not let websites capture the screen, but they let apps (android/).
-$('app-notice').hidden = $('share-in-app').hidden = canShareScreen || !navigator.userAgent.includes('Android');
+// The app only exists after someone builds it.
+if (!canShareScreen && navigator.userAgent.includes('Android')) {
+  fetch('/sasco.apk', { method: 'HEAD' }).then(({ ok }) => {
+    $('app-notice').hidden = $('share-in-app').hidden = !ok;
+  });
+}
 for (const button of document.querySelectorAll('.open-app')) {
   button.onclick = () => {
     // Opens the app in this same room. Those who do not have it yet get the file.

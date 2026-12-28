@@ -18,6 +18,20 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --component rustfmt
       - run: cargo fmt --check
       - run: cargo build --locked --release
+      - name: Check that the window opens
+        run: |
+          $sasco = Start-Process target/release/sasco.exe -PassThru
+          Start-Sleep 10
+          $sasco.Refresh()
+          if ($sasco.HasExited -or $sasco.MainWindowTitle -ne 'Sasco') { throw 'The window did not open' }
+          Stop-Process $sasco
+      - run: |
+          New-Item -ItemType Directory Sasco | Out-Null
+          Copy-Item target/release/sasco.exe, public, link, LICENSE Sasco -Recurse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sasco
+          path: Sasco
 
   android:
     runs-on: windows-latest

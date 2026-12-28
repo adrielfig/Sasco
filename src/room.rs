@@ -122,6 +122,12 @@ pub fn preview(rooms: &Rooms, room_id: &str) -> Option<(String, String)> {
     Some((room.name.clone(), members))
 }
 
+/// The name and the people of each room, for the window of the server.
+pub fn list(rooms: &Rooms) -> Vec<Value> {
+    let rooms = rooms.lock().unwrap();
+    rooms.values().map(|room| json!({ "name": room.name, "members": room.members })).collect()
+}
+
 pub fn leave(rooms: &Rooms, room_id: &str, member_id: u32) {
     let mut rooms = rooms.lock().unwrap();
     let Some(room) = rooms.get_mut(room_id) else { return };

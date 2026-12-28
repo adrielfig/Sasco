@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same drawing as public/icon.svg. Phones cut the icon in their own shape and only always show its middle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="1.05"
+        android:scaleY="1.05"
+        android:translateX="28.8"
+        android:translateY="28.8">
+        <path android:fillColor="#ffe0a6" android:pathData="M5,8.5q19,4.5 38,0V32H5z" />
+        <path android:fillColor="#2a0f14" android:pathData="M11.2,25a6.3,6.3 0,1 0,12.6 0a6.3,6.3 0,1 0,-12.6 0z" />
+        <path android:fillColor="#2a0f14" android:pathData="M23,22.3a7,7 0,1 0,14 0a7,7 0,1 0,-14 0z" />
+        <path android:fillColor="#2a0f14" android:pathData="M4,48c0,-10 4.5,-15.5 12.5,-15.5 3.2,0 5.5,0.8 7.2,2.3C25.4,32 28,30.5 31.5,30.5 40,30.5 44,37.5 44,48V80H4z" />
+    </group>
+</vector>

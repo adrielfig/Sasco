@@ -1,3 +1,4 @@
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -15,10 +16,11 @@ use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+use crate::NO_CONSOLE;
 use crate::room::{Rooms, shorten};
 use crate::screen::Screen;
 
-pub const MEDIA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/media");
+pub const MEDIA: &str = "media";
 
 /// How long to wait for more data before assuming that the person gave up on the upload.
 const UPLOAD_PATIENCE: Duration = Duration::from_secs(60);
@@ -304,6 +306,11 @@ async fn probe(file: &Path) -> Result<Value> {
     Ok(serde_json::from_str(&json)?)
 }
 
+pub fn has_ffmpeg() -> bool {
+    let mut command = std::process::Command::new("ffmpeg");
+    command.arg("-version").creation_flags(NO_CONSOLE).output().is_ok()
+}
+
 // ffprobe writes numbers as text.
 fn number(value: &Value) -> Option<f64> {
     value.as_str()?.parse().ok()
@@ -312,12 +319,13 @@ fn number(value: &Value) -> Option<f64> {
 async fn run(mut command: Command, mut on_line: impl FnMut(&str)) -> Result<()> {
     let program = command.as_std().get_program().to_string_lossy().into_owned();
     let mut child = command
+        .creation_flags(NO_CONSOLE)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
-        .with_context(|| format!("não consegui abrir o {program}"))?;
+        .with_context(|| format!("{program} did not open"))?;
 
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let mut stderr = child.stderr.take().unwrap();

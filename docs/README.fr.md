@@ -6,7 +6,8 @@
 
 Regardez des vidéos avec des amis qui sont loin, dans un salon qui s'ouvre avec un lien.
 
-![Windows](https://img.shields.io/badge/server-Windows-3b6ea8)
+[![Release](https://img.shields.io/github/v/release/adrielfig/Sasco?color=ffcf8f)](https://github.com/adrielfig/Sasco/releases/latest)
+![Windows](https://img.shields.io/badge/server-Windows%20x64-3b6ea8)
 ![Android](https://img.shields.io/badge/app-Android%2010%2B-d8443a)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4c9a6a)](../LICENSE)
 
@@ -14,7 +15,7 @@ Regardez des vidéos avec des amis qui sont loin, dans un salon qui s'ouvre avec
 
 <img src="../assets/preview/fr.png" width="720" alt="Le salon de Sasco : la vidéo, les personnes et le chat">
 
-**[Commencer](#premiers-pas)**
+**[Télécharger](https://github.com/adrielfig/Sasco/releases/latest)**
 
 </div>
 
@@ -26,31 +27,24 @@ Regardez des vidéos avec des amis qui sont loin, dans un salon qui s'ouvre avec
 - **Partagez votre écran.** Avec l'image et le son, depuis Chrome ou Edge sur un ordinateur, ou depuis l'application sur Android.
 - **Voix et chat.** Parlez pendant la vidéo, avec un volume séparé pour chaque personne. En plein écran, les personnes et le chat passent au-dessus de la vidéo.
 - **Une application Android.** Les téléphones ne laissent pas les sites capturer l'écran, alors le site propose sa propre application. La capture, l'encodage et l'envoi sont écrits en Rust.
+- **Une fenêtre pour le serveur.** Démarrez-le et arrêtez-le, copiez le lien et voyez quels salons sont ouverts et qui s'y trouve.
 - **Pensé pour l'internet de la maison.** Avec une connexion lente, on saute des images au lieu de prendre du retard, et un envoi reprend après une coupure d'internet.
 - **Un lien fixe, sans nom de domaine.** Il tourne sur votre ordinateur, avec un compte Cloudflare gratuit, sans ouvrir de ports sur votre box.
 - **8 langues.** Anglais, allemand, espagnol, français, portugais, chinois, japonais et coréen. Le site et l'application suivent la langue de l'appareil, ou celle que vous choisissez, et dans un même salon chacun lit dans la sienne.
 
 ## Premiers pas
 
-Il vous faut un PC sous Windows, [Rust](https://rustup.rs) 1.89 ou plus récent, [FFmpeg](https://ffmpeg.org), [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/), [Node.js](https://nodejs.org) et [PowerShell 7](https://learn.microsoft.com/powershell/), ainsi qu'un compte [Cloudflare](https://dash.cloudflare.com/sign-up) gratuit.
+Il vous faut un PC sous Windows 64 bits. Installez les programmes que Sasco utilise :
 
-1. Téléchargez le code et connectez-vous à Cloudflare. Une seule fois suffit.
+```powershell
+winget install Gyan.FFmpeg Cloudflare.cloudflared OpenJS.NodeJS.LTS
+```
 
-   ```powershell
-   git clone https://github.com/adrielfig/Sasco.git
-   cd Sasco
-   npx wrangler@4 login
-   ```
+1. Téléchargez `Sasco.zip` depuis la [dernière version](https://github.com/adrielfig/Sasco/releases/latest), extrayez-le et ouvrez `sasco.exe`.
+2. Cliquez sur **Démarrer**, puis sur **Ouvrir**. Créez un salon et envoyez son lien.
+3. Pour garder toujours le même lien, cliquez sur **Configurer le lien fixe** et connectez-vous à [Cloudflare](https://dash.cloudflare.com/sign-up). Le compte est gratuit.
 
-2. Lancez Sasco. Ctrl+C l'arrête.
-
-   ```powershell
-   pwsh sasco.ps1
-   ```
-
-3. Ouvrez `https://sasco.<votre compte>.workers.dev`, créez un salon et envoyez son lien.
-
-Pour l'utiliser uniquement sur votre ordinateur, lancez `cargo run --release` et ouvrez http://localhost:3000.
+FFmpeg lit les fichiers vidéo, cloudflared ouvre le lien et Node.js ne sert qu'au lien fixe. Testé sous Windows 10. Le programme n'est pas signé : Windows peut afficher un avertissement la première fois.
 
 ## Application Android
 
@@ -70,7 +64,15 @@ Le site propose ensuite l'application à ceux qui entrent depuis un téléphone 
 - Certaines applications ne laissent pas capturer leur image ou leur son, et certaines vidéos YouTube ne passent pas en dehors de YouTube.
 - Toute personne qui a le lien d'un salon peut y entrer, et toute personne qui a l'adresse de votre site peut ouvrir un salon.
 
-## Le code
+## Compiler depuis les sources
+
+Il vous faut [Rust](https://rustup.rs) 1.89 ou plus récent et les outils C++ de Visual Studio.
+
+```powershell
+git clone https://github.com/adrielfig/Sasco.git
+cd Sasco
+cargo run --release
+```
 
 | Où | Quoi |
 | --- | --- |
@@ -79,7 +81,7 @@ Le site propose ensuite l'application à ceux qui entrent depuis un téléphone 
 | [`android/src/`](../android/src) | Capture, encodage et envoi de l'écran du téléphone, en Rust |
 | [`android/java/`](../android/java) | La fenêtre et le service qu'Android exige en Java |
 | [`link/`](../link) | Le lien fixe, qui tourne chez Cloudflare |
-| [`sasco.ps1`](../sasco.ps1) | Lance le tout |
+| [`panel/`](../panel) | La fenêtre du serveur |
 
 Pour ajouter une langue, écrivez son bloc dans [`public/i18n.js`](../public/i18n.js).
 

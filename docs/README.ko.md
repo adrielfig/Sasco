@@ -6,7 +6,8 @@
 
 멀리 있는 친구들과 함께 동영상을 보세요. 방은 링크로 열립니다.
 
-![Windows](https://img.shields.io/badge/server-Windows-3b6ea8)
+[![Release](https://img.shields.io/github/v/release/adrielfig/Sasco?color=ffcf8f)](https://github.com/adrielfig/Sasco/releases/latest)
+![Windows](https://img.shields.io/badge/server-Windows%20x64-3b6ea8)
 ![Android](https://img.shields.io/badge/app-Android%2010%2B-d8443a)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4c9a6a)](../LICENSE)
 
@@ -14,7 +15,7 @@
 
 <img src="../assets/preview/ko.png" width="720" alt="Sasco의 방: 동영상, 참여자, 채팅">
 
-**[시작하기](#시작하기)**
+**[다운로드](https://github.com/adrielfig/Sasco/releases/latest)**
 
 </div>
 
@@ -26,31 +27,24 @@
 - **화면 공유.** 화면과 소리를 컴퓨터에서는 Chrome이나 Edge로, Android에서는 앱으로 공유합니다.
 - **음성과 채팅.** 보면서 이야기하고, 음량은 사람마다 따로 조절합니다. 전체 화면에서는 참여자와 채팅이 동영상 위에 표시됩니다.
 - **Android 앱.** 휴대전화는 웹사이트가 화면을 캡처하도록 허용하지 않으므로, 사이트가 전용 앱을 제공합니다. 캡처, 인코딩, 전송은 Rust로 작성했습니다.
+- **서버 창.** 서버를 켜고 끄고, 링크를 복사하고, 열린 방과 그 안의 사람을 볼 수 있습니다.
 - **가정용 인터넷에 맞게.** 연결이 느린 사람은 뒤처지는 대신 일부 화면을 건너뛰고, 업로드는 인터넷이 끊겨도 이어서 계속됩니다.
 - **도메인 없는 고정 링크.** 내 컴퓨터에서 실행되며, 무료 Cloudflare 계정만 있으면 되고 공유기 포트를 열 필요가 없습니다.
 - **8개 언어.** 영어, 독일어, 스페인어, 프랑스어, 포르투갈어, 중국어, 일본어, 한국어. 사이트와 앱은 기기의 언어나 직접 고른 언어를 따르며, 같은 방에서도 각자 자기 언어로 봅니다.
 
 ## 시작하기
 
-Windows PC에 [Rust](https://rustup.rs) 1.89 이상, [FFmpeg](https://ffmpeg.org), [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/), [Node.js](https://nodejs.org), [PowerShell 7](https://learn.microsoft.com/powershell/)이 있어야 하고, 무료 [Cloudflare](https://dash.cloudflare.com/sign-up) 계정이 필요합니다.
+64비트 Windows PC가 필요합니다. 먼저 Sasco가 사용하는 프로그램을 설치하세요.
 
-1. 코드를 내려받고 Cloudflare에 로그인합니다. 처음 한 번만 하면 됩니다.
+```powershell
+winget install Gyan.FFmpeg Cloudflare.cloudflared OpenJS.NodeJS.LTS
+```
 
-   ```powershell
-   git clone https://github.com/adrielfig/Sasco.git
-   cd Sasco
-   npx wrangler@4 login
-   ```
+1. [최신 릴리스](https://github.com/adrielfig/Sasco/releases/latest)에서 `Sasco.zip`을 내려받아 압축을 풀고 `sasco.exe`를 엽니다.
+2. **켜기**를 누른 다음 **열기**를 누릅니다. 방을 만들어 링크를 보냅니다.
+3. 항상 같은 링크를 쓰려면 **고정 링크 설정**을 누르고 [Cloudflare](https://dash.cloudflare.com/sign-up)에 로그인합니다. 계정은 무료입니다.
 
-2. Sasco를 시작합니다. Ctrl+C로 끕니다.
-
-   ```powershell
-   pwsh sasco.ps1
-   ```
-
-3. `https://sasco.<내 계정>.workers.dev`를 열고, 방을 만들어 링크를 보냅니다.
-
-내 컴퓨터에서만 쓰려면 `cargo run --release`를 실행하고 http://localhost:3000 을 엽니다.
+FFmpeg는 동영상 파일을 재생하고, cloudflared는 링크를 열며, Node.js는 고정 링크에만 필요합니다. Windows 10에서 테스트했습니다. 프로그램에 서명이 없어 처음 열 때 Windows 경고가 나올 수 있습니다.
 
 ## Android 앱
 
@@ -70,7 +64,15 @@ pwsh android/build.ps1 sasco.<내 계정>.workers.dev
 - 일부 앱은 화면이나 소리의 캡처를 허용하지 않고, 일부 YouTube 동영상은 YouTube 밖에서 재생되지 않습니다.
 - 방 링크가 있는 사람은 그 방에 들어갈 수 있고, 사이트 주소를 아는 사람은 방을 열 수 있습니다.
 
-## 코드
+## 소스에서 빌드
+
+[Rust](https://rustup.rs) 1.89 이상과 Visual Studio C++ 빌드 도구가 필요합니다.
+
+```powershell
+git clone https://github.com/adrielfig/Sasco.git
+cd Sasco
+cargo run --release
+```
 
 | 위치 | 내용 |
 | --- | --- |
@@ -79,7 +81,7 @@ pwsh android/build.ps1 sasco.<내 계정>.workers.dev
 | [`android/src/`](../android/src) | 휴대전화 화면의 캡처, 인코딩, 전송(Rust) |
 | [`android/java/`](../android/java) | Android가 Java로 요구하는 창과 서비스 |
 | [`link/`](../link) | Cloudflare에서 실행되는 고정 링크 |
-| [`sasco.ps1`](../sasco.ps1) | 모두 시작 |
+| [`panel/`](../panel) | 서버 창 |
 
 언어를 추가하려면 [`public/i18n.js`](../public/i18n.js)에 해당 블록을 작성하세요.
 

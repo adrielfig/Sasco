@@ -64,7 +64,7 @@ public class ScreenService extends Service {
         getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel(CHANNEL, getString(R.string.sharing), NotificationManager.IMPORTANCE_LOW));
         Notification notification = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(R.drawable.play)
+                .setSmallIcon(R.drawable.notification)
                 .setContentTitle(getString(R.string.sharing))
                 .build();
 

@@ -1,0 +1,252 @@
+:root {
+  color-scheme: dark;
+  --house: #170c0e;
+  --seat: #241317;
+  --edge: #44272c;
+  --text: #f4e8df;
+  --quiet: #bba39a;
+  --red: #d8443a;
+  --lamp: #ffcf8f;
+  font: 16px/1.45 system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--house);
+  color: var(--text);
+}
+
+h1, h2, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+
+button, input, select, .file {
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 9px 14px;
+  background: var(--seat);
+}
+button, .file { cursor: pointer; white-space: nowrap; }
+button:hover, .file:hover { border-color: var(--quiet); }
+button:disabled { opacity: .6; cursor: default; }
+:focus-visible, .file:focus-within { outline: 2px solid var(--lamp); outline-offset: 2px; }
+input::placeholder { color: var(--quiet); }
+
+.primary { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; }
+.plain { background: none; border-color: transparent; color: var(--quiet); }
+[role=alert] { color: var(--lamp); }
+
+/* Entry */
+
+#entry {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(ellipse 70% 45% at 50% 0, #4a1c20, transparent);
+}
+#language { position: absolute; top: 16px; right: 16px; }
+#entry-form { width: min(360px, 100%); display: grid; gap: 10px; }
+#entry h1 { font-size: 3.5rem; line-height: 1; letter-spacing: -.04em; }
+#entry p { color: var(--quiet); margin-bottom: 18px; }
+#entry label { font-size: .9rem; }
+#entry button { margin-top: 6px; }
+#app-notice { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--edge); display: grid; }
+#entry #app-notice p { margin-bottom: 6px; }
+
+/* Room */
+
+#room {
+  height: 100dvh;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 320px;
+}
+
+header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+}
+header strong { font-size: 1.25rem; letter-spacing: -.03em; }
+#title {
+  flex: 1;
+  min-width: 0;
+  color: var(--quiet);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#player { display: flex; flex-direction: column; min-height: 0; background: #000; position: relative; }
+#screen { flex: 1; min-height: 0; position: relative; }
+video, canvas, #youtube { position: absolute; inset: 0; width: 100%; height: 100%; }
+canvas { object-fit: contain; }
+#unlock { position: absolute; inset: 0; margin: auto; width: max-content; height: max-content; }
+
+#picker, #processing, #sharing {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 20px;
+  text-align: center;
+  background: radial-gradient(ellipse at 50% 30%, #2c1519, #0d0607);
+  overflow: auto;
+}
+#youtube-form { display: flex; gap: 8px; width: min(480px, 100%); }
+#youtube-url { flex: 1; min-width: 0; }
+.file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+progress { width: min(320px, 80%); height: 8px; accent-color: var(--red); }
+
+#controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  background: var(--house);
+  font-variant-numeric: tabular-nums;
+  font-size: .9rem;
+}
+#controls input { padding: 0; accent-color: var(--red); }
+#seek { flex: 1; min-width: 0; }
+#volume { width: 90px; }
+#volume-note { flex-basis: 100%; color: var(--quiet); font-size: .85rem; }
+#controls svg { width: 22px; height: 22px; fill: currentColor; display: block; flex: none; }
+#controls.live :is(#toggle, #time, #seek, #duration) { display: none; }
+#controls.live #fullscreen { margin-left: auto; }
+#screen-note {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: max-content;
+  max-width: 90%;
+  height: max-content;
+  text-align: center;
+  color: var(--quiet);
+}
+.icon { padding: 8px; background: none; border-color: transparent; }
+
+/* Full screen: the controls and the chat go on top of the video */
+
+#shield, #panel-toggles, #toasts { display: none; }
+
+#player.full { position: fixed; inset: 0; z-index: 1; }
+#player.full #controls {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 40px 20px 16px;
+  background: linear-gradient(transparent, #000c);
+  transition: opacity .2s;
+}
+#player.full #panel-toggles {
+  display: flex;
+  gap: 8px;
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+#panel-toggles button { transition: opacity .2s; }
+#chat-toggle.unread { background: var(--lamp); border-color: var(--lamp); color: #2a1408; font-weight: 600; }
+
+#player.full.idle { cursor: none; }
+#player.full.idle #controls:not(:has(:focus-visible)),
+#player.full.idle #panel-toggles button:not(.unread, [aria-expanded=true]) { opacity: 0; }
+/* The YouTube iframe does not tell when the mouse moves; this layer notices and brings the controls back. */
+#player.full.idle #shield { display: block; position: absolute; inset: 0; }
+
+#player.full #toasts {
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+  position: absolute;
+  top: 70px;
+  right: 16px;
+  width: min(340px, 80vw);
+}
+#toasts button {
+  max-width: 100%;
+  max-height: 5.6em;
+  overflow: hidden;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: #241317e6;
+}
+
+#player.full :is(#people, #chat-box) {
+  display: none;
+  position: absolute;
+  top: 70px;
+  right: 16px;
+  bottom: 90px;
+  width: min(340px, calc(100% - 32px));
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: #170c0ed9;
+}
+#player.full #people { bottom: auto; }
+#player.full[data-panel=people] #people { display: grid; }
+#player.full[data-panel=chat] #chat-box { display: flex; }
+
+#side { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--edge); }
+#people { padding: 14px 16px; border-bottom: 1px solid var(--edge); display: grid; gap: 12px; }
+#members { display: grid; gap: 4px; max-height: 30vh; overflow: auto; }
+#members li { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; align-items: baseline; }
+#members strong { font-weight: inherit; overflow-wrap: anywhere; }
+#members input { grid-column: 1 / -1; padding: 0; height: 28px; margin: 0; accent-color: var(--lamp); }
+#members span { color: var(--quiet); font-size: .85rem; white-space: nowrap; }
+#members .mic span { color: var(--lamp); }
+#mic[aria-pressed=true] { background: var(--lamp); border-color: var(--lamp); color: #2a1408; font-weight: 600; }
+
+#chat-box { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#chat { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px; display: grid; gap: 6px; align-content: start; }
+#chat li { overflow-wrap: anywhere; }
+#chat .event { color: var(--quiet); font-size: .85rem; }
+#chat-form { display: flex; gap: 8px; padding: 12px 16px; }
+#chat-text { flex: 1; min-width: 0; }
+
+#offline {
+  position: fixed;
+  inset: 60px 0 auto;
+  margin: auto;
+  width: max-content;
+  max-width: 90vw;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--lamp);
+  color: #2a1408;
+}
+
+@media (max-width: 800px) {
+  #room { grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); }
+  header { flex-wrap: wrap; }
+  header button { padding: 7px 10px; font-size: .9rem; }
+  #title { order: 1; flex-basis: 100%; }
+  #title:empty { display: none; }
+  header strong { flex: 1; }
+  #screen { flex: none; height: max(56.25vw, 240px); }
+  #player.full #screen { flex: 1; height: auto; }
+  #seek { order: -1; flex-basis: 100%; height: 28px; }
+  #volume { flex: 1; height: 28px; }
+  #duration { color: var(--quiet); }
+  #side { border-left: 0; }
+  #people { padding: 10px 16px; }
+  #members { max-height: 22vh; }
+  #player.full #members { max-height: 40vh; }
+}
+
+/* Upright phone: with the chat open, the video goes at the top and the chat below */
+@media (max-width: 800px) and (orientation: portrait) {
+  #player.full #youtube { height: calc(100% - 130px); }
+  #player.full[data-panel=chat] :is(video, canvas, #youtube) { height: 45%; }
+  #player.full #chat-box { top: 45%; bottom: 130px; }
+}

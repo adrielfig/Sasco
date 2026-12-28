@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#170c0e">
+  <title>Sasco</title>
+  <meta property="og:site_name" content="Sasco">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Sasco">
+  <meta property="og:description" content="Assista a vídeos junto com seus amigos.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='5' fill='%23d8443a'/><path d='M9 7l8 5-8 5z' fill='%23fff'/></svg>">
+  <link rel="stylesheet" href="/style.css?v=7">
+  <script type="module" src="/app.js?v=7"></script>
+</head>
+<body>
+  <svg hidden>
+    <symbol id="icon-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
+    <symbol id="icon-pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></symbol>
+    <symbol id="icon-volume" viewBox="0 0 24 24"><path d="M3 9v6h4l6 5V4L7 9zM16 8a5 5 0 010 8z"/></symbol>
+    <symbol id="icon-fullscreen" viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z"/></symbol>
+  </svg>
+
+  <main id="entry">
+    <select id="language" data-label="language"></select>
+    <form id="entry-form">
+      <h1>Sasco</h1>
+      <p id="entry-text" data-text="entry_text"></p>
+      <label for="name" data-text="your_name"></label>
+      <input id="name" maxlength="30" autocomplete="nickname" required>
+      <label for="room-name" data-text="room_name"></label>
+      <input id="room-name" maxlength="60" autocomplete="off">
+      <button class="primary" id="entry-button" data-text="create_room"></button>
+      <aside id="app-notice" hidden>
+        <p data-text="app_notice"></p>
+        <button type="button" class="open-app" data-text="install_app"></button>
+      </aside>
+    </form>
+  </main>
+
+  <div id="room" hidden>
+    <header>
+      <strong>Sasco</strong>
+      <span id="title"></span>
+      <button id="change-video" hidden data-text="change_video"></button>
+      <button id="copy-link" data-text="copy_link"></button>
+    </header>
+
+    <section id="player">
+      <div id="screen">
+        <video id="video" playsinline preload="auto"></video>
+        <div id="youtube" hidden></div>
+        <canvas id="screen-image" hidden></canvas>
+        <p id="screen-note" hidden></p>
+        <div id="shield"></div>
+        <button id="unlock" class="primary" hidden data-text="tap_to_watch"></button>
+
+        <div id="picker">
+          <h2 data-text="what_to_watch"></h2>
+          <p id="picker-error" role="alert" hidden></p>
+          <form id="youtube-form">
+            <input id="youtube-url" type="url" data-placeholder="youtube_link" data-label="youtube_link" required>
+            <button class="primary" data-text="use_link"></button>
+          </form>
+          <label class="file">
+            <input id="file" type="file" accept="video/*,.mkv,.avi,.ts,.flv,.wmv">
+            <span data-text="choose_file"></span>
+          </label>
+          <button id="share-screen" hidden data-text="share_screen"></button>
+          <button id="share-in-app" class="open-app" hidden data-text="share_in_app"></button>
+          <button id="picker-cancel" class="plain" hidden data-text="back_to_video"></button>
+        </div>
+
+        <div id="sharing" hidden>
+          <p data-text="you_are_sharing"></p>
+          <button id="stop-sharing" class="primary" data-text="stop_sharing"></button>
+        </div>
+
+        <div id="processing" hidden>
+          <p id="processing-step"></p>
+          <progress id="processing-bar" max="100"></progress>
+          <button id="processing-change" class="plain" data-text="choose_another"></button>
+        </div>
+      </div>
+
+      <div id="controls" hidden>
+        <button id="toggle" class="icon"><svg><use href="#icon-play"/></svg></button>
+        <span id="time">0:00</span>
+        <input id="seek" type="range" min="0" step="0.1" value="0" data-label="video_progress">
+        <span id="duration">0:00</span>
+        <svg class="volume-icon"><use href="#icon-volume"/></svg>
+        <input id="volume" type="range" min="0" max="1" step="0.01" value="1" data-label="video_volume">
+        <button id="fullscreen" class="icon" data-label="full_screen"><svg><use href="#icon-fullscreen"/></svg></button>
+        <p id="volume-note" hidden data-text="iphone_volume"></p>
+      </div>
+
+      <div id="panel-toggles">
+        <button id="people-toggle" aria-expanded="false" data-text="voices"></button>
+        <button id="chat-toggle" aria-expanded="false" data-text="chat"></button>
+      </div>
+      <div id="toasts" role="status"></div>
+    </section>
+
+    <aside id="side">
+      <section id="people">
+        <ul id="members"></ul>
+        <button id="mic" aria-pressed="false" data-text="turn_mic_on"></button>
+        <p id="mic-error" role="alert" hidden></p>
+      </section>
+      <div id="chat-box">
+        <ol id="chat" aria-live="polite"></ol>
+        <form id="chat-form">
+          <input id="chat-text" maxlength="1000" data-placeholder="message" data-label="message" autocomplete="off">
+          <button data-text="send"></button>
+        </form>
+      </div>
+    </aside>
+
+    <p id="offline" role="status" hidden data-text="offline"></p>
+  </div>
+</body>
+</html>

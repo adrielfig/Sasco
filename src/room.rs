@@ -1,0 +1,308 @@
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use axum::body::Bytes;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tokio::sync::mpsc::{Sender, UnboundedSender};
+use uuid::Uuid;
+
+use crate::video::{self, Video};
+
+const EMPTY_ROOM_LIFETIME: Duration = Duration::from_secs(10 * 60);
+const CHAT_HISTORY: usize = 100;
+
+const MAX_VOICE_PACKET: usize = 1500;
+
+pub type Rooms = Arc<Mutex<HashMap<String, Room>>>;
+
+#[derive(Default)]
+pub struct Room {
+    name: String,
+    members: Vec<Member>,
+    chat: VecDeque<Value>,
+    pub video: Option<Video>,
+    playback: Option<Playback>,
+    empty_since: Option<Instant>,
+}
+
+#[derive(Serialize)]
+struct Member {
+    id: u32,
+    name: String,
+    mic: bool,
+    #[serde(skip)]
+    sender: UnboundedSender<String>,
+    #[serde(skip)]
+    voice: Sender<Bytes>,
+}
+
+struct Playback {
+    playing: bool,
+    position: f64,
+    at: Instant,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Message {
+    Join {
+        room: String,
+        /// Only used when this person creates the room.
+        #[serde(default)]
+        room_name: String,
+        name: String,
+    },
+    Chat {
+        text: String,
+    },
+    Playback {
+        playing: bool,
+        position: f64,
+    },
+    Youtube {
+        url: String,
+    },
+    Screen {
+        on: bool,
+    },
+    Mic {
+        on: bool,
+    },
+}
+
+pub fn join(
+    rooms: &Rooms,
+    room_id: &str,
+    room_name: &str,
+    name: &str,
+    sender: UnboundedSender<String>,
+    voice: Sender<Bytes>,
+) -> Option<u32> {
+    let valid = (8..=40).contains(&room_id.len())
+        && room_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    if !valid {
+        return None;
+    }
+
+    let mut rooms = rooms.lock().unwrap();
+    let room = rooms.entry(room_id.to_string()).or_default();
+    room.empty_since = None;
+
+    let id = Uuid::new_v4().as_fields().0;
+    let name = shorten(name, 30);
+    if room.name.is_empty() {
+        room.name = shorten(room_name, 60);
+    }
+
+    let _ = sender.send(
+        json!({ "type": "welcome", "id": id, "room_name": room.name, "chat": room.chat })
+            .to_string(),
+    );
+    let _ = sender.send(room.video_message());
+    if let Some(message) = room.playback_message() {
+        let _ = sender.send(message);
+    }
+
+    room.members.push(Member { id, name: name.clone(), mic: false, sender, voice });
+    room.broadcast_members();
+    room.add_event("joined", json!({ "name": name }));
+    Some(id)
+}
+
+/// The name of the room and who is in it now, for link previews. There are no words around the
+/// names, because the server does not know the language of those who will see them.
+pub fn preview(rooms: &Rooms, room_id: &str) -> Option<(String, String)> {
+    let rooms = rooms.lock().unwrap();
+    let room = rooms.get(room_id)?;
+    let names: Vec<&str> = room.members.iter().map(|m| m.name.as_str()).collect();
+    let members =
+        if names.is_empty() { "👥 0".into() } else { format!("👥 {}", names.join(", ")) };
+    Some((room.name.clone(), members))
+}
+
+pub fn leave(rooms: &Rooms, room_id: &str, member_id: u32) {
+    let mut rooms = rooms.lock().unwrap();
+    let Some(room) = rooms.get_mut(room_id) else { return };
+    let Some(index) = room.members.iter().position(|m| m.id == member_id) else { return };
+
+    let member = room.members.remove(index);
+    room.stop_screen(member_id);
+    room.broadcast_members();
+    room.add_event("left", json!({ "name": member.name }));
+    if room.members.is_empty() {
+        room.empty_since = Some(Instant::now());
+    }
+}
+
+/// Hands an audio packet to the others in the room, with the id of the speaker in the first 4 bytes.
+pub fn relay_voice(rooms: &Rooms, room_id: &str, member_id: u32, audio: &[u8]) {
+    let rooms = rooms.lock().unwrap();
+    let Some(room) = rooms.get(room_id) else { return };
+    if audio.len() > MAX_VOICE_PACKET {
+        return;
+    }
+    let packet = Bytes::from([&member_id.to_be_bytes(), audio].concat());
+    for member in room.members.iter().filter(|m| m.id != member_id) {
+        // A full queue means a slow connection: losing a piece is better than falling behind.
+        let _ = member.voice.try_send(packet.clone());
+    }
+}
+
+pub fn handle(rooms: &Rooms, room_id: &str, member_id: u32, message: Message) {
+    let mut rooms = rooms.lock().unwrap();
+    let Some(room) = rooms.get_mut(room_id) else { return };
+    let Some(member) = room.members.iter_mut().find(|m| m.id == member_id) else { return };
+
+    match message {
+        Message::Join { .. } => {}
+
+        Message::Chat { text } => {
+            let text = shorten(&text, 1000);
+            if !text.is_empty() {
+                let message = json!({ "type": "chat", "name": member.name, "text": text });
+                room.add_chat(message);
+            }
+        }
+
+        Message::Playback { playing, position } => {
+            let (Some(video), Some(playback)) = (&room.video, &mut room.playback) else { return };
+            let position = position.max(0.0).min(video.duration.unwrap_or(f64::MAX));
+            let event = match (playback.playing, playing) {
+                (false, true) => "played",
+                (true, false) => "paused",
+                _ => "jumped",
+            };
+            let values = json!({ "name": member.name, "time": format_time(position) });
+            *playback = Playback { playing, position, at: Instant::now() };
+            room.broadcast_playback();
+            room.add_event(event, values);
+        }
+
+        Message::Youtube { url } => match video::youtube_id(&url) {
+            Some(id) => {
+                room.set_video(Video::from_youtube(id));
+                room.rewind();
+            }
+            None => {
+                let error = json!({ "type": "error", "text": "not_youtube" });
+                let _ = member.sender.send(error.to_string());
+            }
+        },
+
+        Message::Screen { on } => {
+            let name = member.name.clone();
+            if on {
+                room.set_video(Video::from_screen(member_id, &name));
+                room.add_event("screen_started", json!({ "name": name }));
+            } else if room.stop_screen(member_id) {
+                room.add_event("screen_stopped", json!({ "name": name }));
+            }
+        }
+
+        Message::Mic { on } => {
+            member.mic = on;
+            room.broadcast_members();
+        }
+    }
+}
+
+pub async fn close_empty_rooms(rooms: Rooms) {
+    loop {
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        rooms.lock().unwrap().retain(|_, room| {
+            let expired =
+                room.empty_since.is_some_and(|since| since.elapsed() > EMPTY_ROOM_LIFETIME);
+            if expired {
+                room.remove_video();
+            }
+            !expired
+        });
+    }
+}
+
+impl Room {
+    pub fn set_video(&mut self, video: Video) {
+        self.remove_video();
+        self.video = Some(video);
+        self.broadcast(self.video_message());
+    }
+
+    /// Returns `false` if the room was not watching the screen of this person.
+    fn stop_screen(&mut self, member_id: u32) -> bool {
+        if self.video.as_ref().is_none_or(|video| video.screen != Some(member_id)) {
+            return false;
+        }
+        self.remove_video();
+        self.broadcast(self.video_message());
+        true
+    }
+
+    /// Leaves the video ready to play, paused at the start.
+    pub fn rewind(&mut self) {
+        self.playback = Some(Playback { playing: false, position: 0.0, at: Instant::now() });
+        self.broadcast_playback();
+    }
+
+    fn remove_video(&mut self) {
+        self.playback = None;
+        if let Some(video) = self.video.take() {
+            video.cancel.cancel();
+            tokio::spawn(video::delete_files(video.id));
+        }
+    }
+
+    pub fn video_message(&self) -> String {
+        json!({ "type": "video", "video": self.video }).to_string()
+    }
+
+    fn playback_message(&self) -> Option<String> {
+        let (video, playback) = (self.video.as_ref()?, self.playback.as_ref()?);
+        let elapsed = if playback.playing { playback.at.elapsed().as_secs_f64() } else { 0.0 };
+        let position = (playback.position + elapsed).min(video.duration.unwrap_or(f64::MAX));
+        Some(
+            json!({ "type": "playback", "playing": playback.playing, "position": position })
+                .to_string(),
+        )
+    }
+
+    fn broadcast_playback(&self) {
+        if let Some(message) = self.playback_message() {
+            self.broadcast(message);
+        }
+    }
+
+    fn broadcast_members(&self) {
+        self.broadcast(json!({ "type": "members", "members": self.members }).to_string());
+    }
+
+    /// Each browser writes the event in its own language: `text` is a key of public/i18n.js.
+    fn add_event(&mut self, text: &str, values: Value) {
+        self.add_chat(json!({ "type": "chat", "text": text, "values": values }));
+    }
+
+    fn add_chat(&mut self, message: Value) {
+        self.broadcast(message.to_string());
+        self.chat.push_back(message);
+        if self.chat.len() > CHAT_HISTORY {
+            self.chat.pop_front();
+        }
+    }
+
+    pub fn broadcast(&self, message: String) {
+        for member in &self.members {
+            let _ = member.sender.send(message.clone());
+        }
+    }
+}
+
+pub fn shorten(text: &str, max: usize) -> String {
+    text.trim().chars().take(max).collect()
+}
+
+fn format_time(seconds: f64) -> String {
+    let total = seconds as u64;
+    let (h, m, s) = (total / 3600, total / 60 % 60, total % 60);
+    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
+}

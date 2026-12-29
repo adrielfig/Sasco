@@ -302,7 +302,8 @@ $('file').onchange = async () => {
   }
 };
 
-const CHUNK_SIZE = 5 * 1024 * 1024;
+const MIN_CHUNK = 256 * 1024;
+const MAX_CHUNK = 5 * 1024 * 1024;
 const CHUNK_ATTEMPTS = 5;
 
 async function sendFile(file) {
@@ -311,10 +312,20 @@ async function sendFile(file) {
   if (!response.ok) return showPickerError(t(await response.text()));
   const videoId = await response.text();
 
-  for (let start = 0; start < file.size; start += CHUNK_SIZE) {
-    const chunk = file.slice(start, start + CHUNK_SIZE);
+  // Cloudflare only hands over a piece once it has all of it. On a slow connection a big
+  // piece would leave the progress still until the server gives up.
+  let size = MIN_CHUNK;
+  let start = 0;
+  while (start < file.size) {
+    const chunk = file.slice(start, start + size);
+    const startedAt = performance.now();
     const sent = await sendChunk(`${url}/${videoId}?inicio=${start}`, chunk, videoId);
     if (!sent) return; // someone chose another video
+    start += size;
+
+    const seconds = (performance.now() - startedAt) / 1000;
+    if (seconds < 2) size = Math.min(size * 2, MAX_CHUNK);
+    if (seconds > 5) size = Math.max(size / 2, MIN_CHUNK);
   }
 }
 

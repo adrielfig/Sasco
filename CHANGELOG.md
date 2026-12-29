@@ -3,6 +3,7 @@
 ## 1.0.1
 
 - The Android app offers to update itself when there is a new version.
+- Videos upload on slow connections too, instead of stopping at 0%.
 - Videos from the phone's gallery upload again in the Android app.
 - On narrow phones, the part that chooses the video fits the screen.
 

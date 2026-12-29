@@ -23,7 +23,7 @@ use crate::screen::Screen;
 pub const MEDIA: &str = "media";
 
 /// How long to wait for more data before assuming that the person gave up on the upload.
-const UPLOAD_PATIENCE: Duration = Duration::from_secs(60);
+const UPLOAD_PATIENCE: Duration = Duration::from_secs(180);
 
 const MAX_COPY_BITRATE: u64 = 5_000_000;
 

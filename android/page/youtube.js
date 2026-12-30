@@ -60,7 +60,7 @@ export async function openYoutube(container, videoId, { onStateChange, onError }
     get playing() { return player.getPlayerState() === PLAYING; },
     get paused() { return ![PLAYING, BUFFERING].includes(player.getPlayerState()); },
     get loading() { return player.getPlayerState() === BUFFERING; },
-    set volume(volume) { player.setVolume(volume * 100); },
+    set volume(volume) { player.setVolume(Math.min(volume, 1) * 100); },
     // YouTube only takes speeds in steps of 0.25.
     set playbackRate(rate) { player.setPlaybackRate(rate > 1.03 ? 1.25 : rate < 0.97 ? 0.75 : 1); },
     async play() { command('playVideo'); },

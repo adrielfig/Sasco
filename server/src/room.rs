@@ -6,8 +6,10 @@ use axum::body::Bytes;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{Sender, UnboundedSender};
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+use crate::screen::Screen;
 use crate::video::{self, Video};
 
 const EMPTY_ROOM_LIFETIME: Duration = Duration::from_secs(10 * 60);
@@ -41,10 +43,28 @@ struct Member {
     id: u32,
     name: String,
     mic: bool,
+    camera: Option<Camera>,
     #[serde(skip)]
     sender: UnboundedSender<String>,
     #[serde(skip)]
     voice: Sender<Bytes>,
+}
+
+/// The clients get only the id. The images go through the same relay as a shared screen.
+#[derive(Serialize)]
+#[serde(transparent)]
+struct Camera {
+    id: Uuid,
+    #[serde(skip)]
+    live: Screen,
+    #[serde(skip)]
+    cancel: CancellationToken,
+}
+
+impl Drop for Camera {
+    fn drop(&mut self) {
+        self.cancel.cancel();
+    }
 }
 
 struct Playback {
@@ -81,6 +101,10 @@ pub enum Message {
     },
     Mic {
         on: bool,
+    },
+    Camera {
+        /// Made by the client, or nothing to turn the camera off.
+        id: Option<Uuid>,
     },
     /// Something went wrong in the device of the person.
     Report {
@@ -123,6 +147,7 @@ pub fn join(
             "room": code,
             "room_name": room.name,
             "chat": room.chat,
+            "cameras": true, // servers before 2.1 do not have them
         })
         .to_string(),
     );
@@ -131,7 +156,7 @@ pub fn join(
         let _ = sender.send(message);
     }
 
-    room.members.push(Member { id, name: name.clone(), mic: false, sender, voice });
+    room.members.push(Member { id, name: name.clone(), mic: false, camera: None, sender, voice });
     room.broadcast_members();
     room.add_event("joined", json!({ "name": name }));
     Some((code, id))
@@ -251,6 +276,12 @@ pub fn handle(rooms: &Rooms, room_id: &str, member_id: u32, message: Message) {
             room.broadcast_members();
         }
 
+        Message::Camera { id } => {
+            member.camera =
+                id.map(|id| Camera { id, live: Screen::new(), cancel: CancellationToken::new() });
+            room.broadcast_members();
+        }
+
         Message::Report { device, problem, detail } => {
             let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
             let mut reports = REPORTS.lock().unwrap();
@@ -289,6 +320,16 @@ impl Room {
         self.remove_video();
         self.video = Some(video);
         self.broadcast(self.video_message());
+    }
+
+    /// Finds the shared screen or the camera with this id.
+    pub fn find_live(&self, id: &str) -> Option<(Screen, CancellationToken)> {
+        if let Some(video) = self.video.as_ref().filter(|video| video.id == id) {
+            return Some((video.live.clone()?, video.cancel.clone()));
+        }
+        let mut cameras = self.members.iter().filter_map(|member| member.camera.as_ref());
+        let camera = cameras.find(|camera| camera.id.to_string() == id)?;
+        Some((camera.live.clone(), camera.cancel.clone()))
     }
 
     /// Returns `false` if the room was not watching the screen of this person.

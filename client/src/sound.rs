@@ -11,14 +11,13 @@ use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
 use windows::Win32::Media::Audio::{
     AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
     AUDCLNT_STREAMFLAGS_EVENTCALLBACK, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, IAudioClient,
-    IAudioRenderClient, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, WAVEFORMATEX, eConsole,
-    eRender,
+    IAudioRenderClient, WAVEFORMATEX, eRender,
 };
 use windows::Win32::Media::Multimedia::WAVE_FORMAT_IEEE_FLOAT;
-use windows::Win32::System::Com::{
-    CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
-};
+use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoInitializeEx};
 use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
+
+use crate::devices::{find_sound, id_of};
 
 pub const SAMPLE_RATE: u32 = 48_000;
 /// Slack for packets that arrive late.
@@ -38,6 +37,8 @@ struct Mixer {
     volumes: HashMap<u32, f32>,
     screen: Option<Source>,
     screen_volume: f32,
+    /// The id of the chosen device, or nothing for the default one of Windows.
+    output: String,
 }
 
 struct Source {
@@ -84,7 +85,7 @@ impl Sound {
             unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).unwrap() };
             loop {
                 // It fails without a speaker, and when the person unplugs or changes it.
-                let _ = mixer.play_on_default_device();
+                let _ = mixer.play_on_device();
                 thread::sleep(Duration::from_millis(500));
             }
         });
@@ -105,6 +106,11 @@ impl Sound {
         mixer.volumes.retain(|id, _| speakers.contains(id));
     }
 
+    /// It changes within a second.
+    pub fn set_output(&self, device: &str) {
+        self.0.lock().unwrap().output = device.to_string();
+    }
+
     pub fn play_screen(&self, packet: &[u8]) {
         self.0.lock().unwrap().screen.get_or_insert_with(Source::new).add(packet);
     }
@@ -119,7 +125,7 @@ impl Sound {
 
     fn fill(&self, output: &mut [[f32; 2]]) {
         output.fill([0.0; 2]);
-        let Mixer { voices, volumes, screen, screen_volume } = &mut *self.0.lock().unwrap();
+        let Mixer { voices, volumes, screen, screen_volume, .. } = &mut *self.0.lock().unwrap();
         for (id, voice) in voices {
             voice.mix_into(output, volumes.get(id).copied().unwrap_or(1.0));
         }
@@ -128,11 +134,10 @@ impl Sound {
         }
     }
 
-    fn play_on_default_device(&self) -> Result<()> {
+    fn play_on_device(&self) -> Result<()> {
+        let find_device = || find_sound(eRender, &self.0.lock().unwrap().output.clone());
         unsafe {
-            let devices: IMMDeviceEnumerator =
-                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-            let device = devices.GetDefaultAudioEndpoint(eRender, eConsole)?;
+            let device = find_device()?;
             let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
             client.Initialize(
                 AUDCLNT_SHAREMODE_SHARED,
@@ -150,7 +155,7 @@ impl Sound {
             let size = client.GetBufferSize()?;
             client.Start()?;
 
-            let current = device_id(&device)?;
+            let current = id_of(&device)?;
             let mut checked = Instant::now();
             loop {
                 if WaitForSingleObject(ready.0, 2_000) != WAIT_OBJECT_0 {
@@ -163,8 +168,7 @@ impl Sound {
 
                 if checked.elapsed() > Duration::from_secs(1) {
                     checked = Instant::now();
-                    let default = devices.GetDefaultAudioEndpoint(eRender, eConsole)?;
-                    if device_id(&default)? != current {
+                    if id_of(&find_device()?)? != current {
                         return Ok(());
                     }
                 }
@@ -196,14 +200,5 @@ pub fn stereo_float() -> WAVEFORMATEX {
         nBlockAlign: 8,
         wBitsPerSample: 32,
         cbSize: 0,
-    }
-}
-
-fn device_id(device: &IMMDevice) -> Result<String> {
-    unsafe {
-        let id = device.GetId()?;
-        let text = id.to_string()?;
-        CoTaskMemFree(Some(id.0.cast()));
-        Ok(text)
     }
 }

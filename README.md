@@ -25,11 +25,12 @@ Sasco has two programs. The **server** runs on the computer of one person and ke
 ## Features
 
 - **Rooms by code.** Create a room and send its code, like `K7QPM-3XWRA`. Whoever has it can enter. There are no accounts. A room that stays empty for 10 minutes is erased, along with its video.
-- **Everyone at the same point.** Anyone can play, pause and jump, and it happens for the whole room. Small differences go away with a slight change of speed, without a jump in the picture.
+- **Everyone at the same point.** Anyone can play, pause and jump, and it happens for the whole room. Small differences go away with a slight change of speed, without a jump in the picture. Jump back or forward 10 seconds with <kbd>J</kbd> and <kbd>K</kbd>, or with two taps on the phone.
 - **Your files or YouTube.** Send a video of up to 10 GB, and Sasco converts only what Windows may not play. YouTube links play in the official player.
 - **Share your screen.** The whole screen or one window, with picture and sound.
-- **Voice and chat.** Talk while you watch, without echo and with a separate volume for each person.
-- **A native client.** Written in Rust with the controls, the player and the codecs that Windows already has. A WebView only exists while the room watches YouTube, because its official player is a web page.
+- **Voice and chat.** Talk while you watch, without echo and with a separate volume for each person. Choose which speaker and microphone to use, and turn someone up to 200%.
+- **Cameras.** Turn yours on and see the others beside the film. In full screen, they stay in a corner.
+- **A native client.** Written in Rust with the controls, the player and the codecs that Windows already has. A WebView only exists while the room watches YouTube, because its official player is a web page. It tells you when there is a new version.
 - **An Android app.** The same rooms, with the video, the voice and the chat. It also shares the screen of the phone, and it updates itself.
 - **A window for the server.** Turn it on and off, copy its address, and see which rooms are open, who is in them, and the errors that the clients had.
 - **Made for home internet.** Those with a slow connection skip images instead of falling behind, an upload goes on after the internet drops, and the client enters the room again by itself.
@@ -67,7 +68,7 @@ Tested on Windows 10. The programs are not signed, so Windows may show a warning
 ## Good to know
 
 - Rooms are kept only in memory. Closing the server erases the rooms and the videos.
-- Files, voice and shared screens go through the computer of the server and use its upload. A shared screen takes about 3 Mbps for each person watching.
+- Files, voice and shared screens go through the computer of the server and use its upload. A shared screen takes about 3 Mbps for each person watching. A camera takes about 0.4 Mbps.
 - Some programs do not let their picture be captured, and some YouTube videos do not play outside YouTube.
 - Anyone with the address of your server can create rooms in it.
 - Version 2 replaced the website, which is still in [version 1.0.1](https://github.com/adrielfig/Sasco/tree/v1.0.1). The server, the client and the app need to be of the same version.
@@ -96,7 +97,7 @@ rustup target add aarch64-linux-android x86_64-linux-android
 pwsh android/build.ps1 sasco.<your account>.workers.dev
 ```
 
-An app with an address inside gets its updates from that server: leave `sasco.apk` beside `sasco-server.exe`. The first build creates the key `android/sasco.keystore`. Keep a copy of it, because without it you cannot update the app of those who already have it.
+A client or an app with an address inside gets its updates from that server: leave `sasco-client.exe` and `sasco.apk` beside `sasco-server.exe`. The first build creates the key `android/sasco.keystore`. Keep a copy of it, because without it you cannot update the app of those who already have it.
 
 | Where | What |
 | --- | --- |

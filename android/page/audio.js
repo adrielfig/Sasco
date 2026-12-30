@@ -16,6 +16,18 @@ function createGain(volume) {
   return gain;
 }
 
+let boost; // of the video
+
+// A <video> only goes up to its original volume. What is above it goes through here.
+export function setVideoVolume(video, volume) {
+  video.volume = Math.min(volume, 1);
+  if (volume > 1 && !boost) {
+    boost = createGain(1);
+    context.createMediaElementSource(video).connect(boost);
+  }
+  if (boost) boost.gain.value = Math.max(volume, 1);
+}
+
 // Plays Opus packets that arrive live: the voice of a person or the sound of a screen.
 export function createPlayer({ channels, volume, onError }) {
   const gain = createGain(volume);

@@ -40,9 +40,16 @@ stop_sharing = 共有をやめる
 
 play = 再生
 pause = 一時停止
+back_10 = 10 秒戻る
+forward_10 = 10 秒進む
 video_progress = 動画の再生位置
 video_volume = 動画の音量
 full_screen = 全画面
+
+minimize = 最小化
+maximize = 最大化
+close = 閉じる
+update_to = バージョン {version} に更新
 
 chat = チャット
 close_chat = チャットを閉じる
@@ -53,6 +60,13 @@ turn_mic_off = マイクをオフにする
 mic_is_on = マイクオン
 you = {name}（あなた）
 voice_volume = {name}の声の音量
+turn_camera_on = カメラをオンにする
+turn_camera_off = カメラをオフにする
+devices = 音声とカメラ
+sound_output = 音声の出力先
+microphone = マイク
+camera = カメラ
+system_default = Windows の既定
 
 joined = {name}が入室しました
 left = {name}が退室しました
@@ -63,6 +77,7 @@ screen_started = {name}が画面を共有しています
 screen_stopped = {name}が画面の共有をやめました
 
 mic_failed = マイクを使えませんでした。接続と、Windows の設定で許可されているかを確認してください。
+camera_failed = カメラを使えませんでした。接続されているか、ほかのプログラムが使っていないか確認してください。
 capture_failed = 画面をキャプチャできませんでした。
 video_failed = この動画はこのパソコンで再生できませんでした。
 upload_failed = アップロードできませんでした。もう一度お試しください。

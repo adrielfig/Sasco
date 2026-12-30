@@ -83,9 +83,9 @@ header strong { font-size: 1.25rem; letter-spacing: -.03em; }
 }
 
 #player { display: flex; flex-direction: column; min-height: 0; background: #000; position: relative; }
-#screen { flex: 1; min-height: 0; position: relative; }
-video, canvas, #youtube { position: absolute; inset: 0; width: 100%; height: 100%; }
-canvas { object-fit: contain; }
+#screen { flex: 1; min-height: 0; position: relative; touch-action: manipulation; }
+#screen > :is(video, canvas, #youtube) { position: absolute; inset: 0; width: 100%; height: 100%; }
+#screen > canvas { object-fit: contain; }
 
 #picker, #processing, #sharing {
   position: absolute;
@@ -120,7 +120,7 @@ progress { width: min(320px, 80%); height: 8px; accent-color: var(--red); }
 #seek { flex: 1; min-width: 0; }
 #volume { width: 90px; }
 #controls svg { width: 22px; height: 22px; fill: currentColor; display: block; flex: none; }
-#controls.live :is(#toggle, #time, #seek, #duration) { display: none; }
+#controls.live :is(#back, #toggle, #forward, #time, #seek, #duration) { display: none; }
 #controls.live #fullscreen { margin-left: auto; }
 #screen-note {
   position: absolute;
@@ -133,6 +133,38 @@ progress { width: min(320px, 80%); height: 8px; accent-color: var(--red); }
   color: var(--quiet);
 }
 .icon { padding: 8px; background: none; border-color: transparent; }
+
+#big-play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 84px;
+  height: 84px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--red) 88%, transparent);
+  transition: opacity .3s, transform .3s;
+}
+#big-play.gone { opacity: 0; transform: scale(1.7); pointer-events: none; }
+#big-play svg { width: 44px; height: 44px; fill: #fff; }
+
+#skipped {
+  position: absolute;
+  inset: 0 auto 0 16.7%;
+  translate: -50%;
+  margin: auto;
+  height: max-content;
+  padding: 12px 18px;
+  border-radius: 99px;
+  background: #000a;
+  font-weight: 600;
+  opacity: 0;
+  pointer-events: none;
+}
+#skipped.forward { left: 83.3%; }
 
 /* Full screen: the controls and the chat go on top of the video */
 
@@ -195,16 +227,42 @@ progress { width: min(320px, 80%); height: 8px; accent-color: var(--red); }
 #player.full #people { bottom: auto; }
 #player.full[data-panel=people] #people { display: grid; }
 #player.full[data-panel=chat] #chat-box { display: flex; }
+/* With the panels closed, the cameras stay in a corner of the film. */
+#player.full[data-panel=""] #people:has(video, canvas) {
+  display: block;
+  inset: 16px auto auto 16px;
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: none;
+}
+#player.full[data-panel=""] :is(#devices, #device-error, #members li:not(:has(video, canvas))),
+#player.full[data-panel=""] #members li > :not(video, canvas) { display: none; }
 
 #side { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--edge); }
 #people { padding: 14px 16px; border-bottom: 1px solid var(--edge); display: grid; gap: 12px; }
 #members { display: grid; gap: 4px; max-height: 30vh; overflow: auto; }
 #members li { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; align-items: baseline; }
 #members strong { font-weight: inherit; overflow-wrap: anywhere; }
-#members input { grid-column: 1 / -1; padding: 0; height: 28px; margin: 0; accent-color: var(--lamp); }
+#members input { grid-column: 1 / -1; padding: 0; height: 28px; margin: 0; accent-color: var(--red); }
+#room input.louder { accent-color: var(--lamp); }
 #members span { color: var(--quiet); font-size: .85rem; white-space: nowrap; }
 #members .mic span { color: var(--lamp); }
-#mic[aria-pressed=true] { background: var(--lamp); border-color: var(--lamp); color: #2a1408; font-weight: 600; }
+#members li:has(video, canvas) { grid-template-columns: 96px 1fr auto; }
+#members li:has(video, canvas) input { grid-column: 2 / -1; }
+#members :is(video, canvas) {
+  grid-row: 1 / span 2;
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #000;
+}
+.mirror { transform: scaleX(-1); }
+#devices { display: flex; flex-wrap: wrap; gap: 8px; }
+#devices > * { flex: 1 1 140px; min-width: 0; white-space: normal; }
+#devices [aria-pressed=true] { background: var(--lamp); border-color: var(--lamp); color: #2a1408; font-weight: 600; }
 
 #chat-box { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #chat { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px; display: grid; gap: 6px; align-content: start; }
@@ -235,8 +293,11 @@ progress { width: min(320px, 80%); height: 8px; accent-color: var(--red); }
   #screen { flex: none; display: grid; min-height: max(56.25vw, 240px); }
   #picker { position: relative; }
   #player.full #screen { flex: 1; }
-  #seek { order: -1; flex-basis: 100%; height: 28px; }
-  #volume { flex: 1; height: 28px; }
+  #controls { row-gap: 4px; }
+  #time, #seek, #duration { order: -2; }
+  #controls:not(.live)::after { content: ''; order: -1; flex-basis: 100%; } /* the rest goes on a second line */
+  #seek { height: 28px; }
+  #volume { flex: 1; min-width: 0; height: 28px; }
   #duration { color: var(--quiet); }
   #side { border-left: 0; }
   #people { padding: 10px 16px; }
@@ -247,6 +308,6 @@ progress { width: min(320px, 80%); height: 8px; accent-color: var(--red); }
 /* Upright phone: with the chat open, the video goes at the top and the chat below */
 @media (max-width: 800px) and (orientation: portrait) {
   #player.full #youtube { height: calc(100% - 130px); }
-  #player.full[data-panel=chat] :is(video, canvas, #youtube) { height: 45%; }
+  #player.full[data-panel=chat] #screen > :is(video, canvas, #youtube) { height: 45%; }
   #player.full #chat-box { top: 45%; bottom: 130px; }
 }

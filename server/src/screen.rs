@@ -19,7 +19,7 @@ const QUEUE: usize = 100; // packets; about 1 second
 // A still and silent screen sends no packets, and Cloudflare closes idle connections.
 const PING_INTERVAL: Duration = Duration::from_secs(30);
 
-/// A shared screen: one person sends it, and the server passes it on to those who watch.
+/// A shared screen, or a camera: one person sends it, and the server passes it on to those who watch.
 #[derive(Clone)]
 pub struct Screen {
     packets: broadcast::Sender<Bytes>,
@@ -33,10 +33,8 @@ impl Screen {
     }
 }
 
-pub fn find(rooms: &Rooms, room_id: &str, video_id: &str) -> Option<(Screen, CancellationToken)> {
-    let rooms = rooms.lock().unwrap();
-    let video = rooms.get(room_id)?.video.as_ref().filter(|video| video.id == video_id)?;
-    Some((video.live.clone()?, video.cancel.clone()))
+pub fn find(rooms: &Rooms, room_id: &str, id: &str) -> Option<(Screen, CancellationToken)> {
+    rooms.lock().unwrap().get(room_id)?.find_live(id)
 }
 
 pub async fn receive(screen: Screen, mut socket: WebSocket) {

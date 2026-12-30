@@ -25,11 +25,12 @@ Sasco a deux programmes. Le **serveur** tourne sur l’ordinateur d’une person
 ## Fonctions
 
 - **Des salons par code.** Créez un salon et envoyez son code, comme `K7QPM-3XWRA`. Ceux qui l’ont peuvent entrer. Il n’y a pas de compte. Un salon vide pendant 10 minutes est effacé, avec sa vidéo.
-- **Tout le monde au même point.** Chacun peut lancer, mettre en pause et avancer, et cela vaut pour tout le salon. Les petits écarts disparaissent avec un léger changement de vitesse, sans saut dans l’image.
+- **Tout le monde au même point.** Chacun peut lancer, mettre en pause et avancer, et cela vaut pour tout le salon. Les petits écarts disparaissent avec un léger changement de vitesse, sans saut dans l’image. Reculez ou avancez de 10 secondes avec <kbd>J</kbd> et <kbd>K</kbd>, ou en touchant deux fois l’écran du téléphone.
 - **Vos fichiers ou YouTube.** Envoyez une vidéo de 10 Go au maximum, et Sasco ne convertit que ce que Windows pourrait ne pas lire. Les liens YouTube passent dans le lecteur officiel.
 - **Partagez votre écran.** L’écran entier ou une fenêtre, avec l’image et le son.
-- **Voix et chat.** Parlez en regardant, sans écho et avec un volume pour chaque personne.
-- **Un client natif.** Écrit en Rust avec les contrôles, le lecteur et les codecs que Windows a déjà. Un WebView n’existe que pendant que le salon regarde YouTube, car son lecteur officiel est une page web.
+- **Voix et chat.** Parlez en regardant, sans écho et avec un volume pour chaque personne. Choisissez la sortie du son et le micro, et montez le volume de quelqu’un jusqu’à 200 %.
+- **Caméras.** Activez la vôtre et voyez les autres à côté du film. En plein écran, elles restent dans un coin.
+- **Un client natif.** Écrit en Rust avec les contrôles, le lecteur et les codecs que Windows a déjà. Un WebView n’existe que pendant que le salon regarde YouTube, car son lecteur officiel est une page web. Il prévient quand il y a une nouvelle version.
 - **Une application Android.** Les mêmes salons, avec la vidéo, la voix et le chat. Elle partage aussi l’écran du téléphone et se met à jour toute seule.
 - **Une fenêtre pour le serveur.** Allumez-le et éteignez-le, copiez son adresse et voyez quels salons sont ouverts, qui s’y trouve et les erreurs qu’ont eues les clients.
 - **Fait pour l’internet de la maison.** Une connexion lente saute des images au lieu de prendre du retard, un envoi continue après une coupure, et le client revient seul dans le salon.
@@ -67,7 +68,7 @@ Testé sur Windows 10. Les programmes ne sont pas signés : Windows peut affiche
 ## Bon à savoir
 
 - Les salons ne sont gardés qu’en mémoire. Fermer le serveur efface les salons et les vidéos.
-- Les fichiers, la voix et les écrans passent par l’ordinateur du serveur et utilisent son débit montant. Un écran partagé prend environ 3 Mbps par personne qui regarde.
+- Les fichiers, la voix et les écrans passent par l’ordinateur du serveur et utilisent son débit montant. Un écran partagé prend environ 3 Mbps par personne qui regarde. Une caméra prend environ 0,4 Mbps.
 - Certains programmes ne laissent pas capturer leur image, et certaines vidéos YouTube ne passent pas en dehors de YouTube.
 - Ceux qui ont l’adresse de votre serveur peuvent y créer des salons.
 - La version 2 a remplacé le site, qui reste dans la [version 1.0.1](https://github.com/adrielfig/Sasco/tree/v1.0.1). Le serveur, le client et l’application doivent être de la même version.
@@ -96,7 +97,7 @@ rustup target add aarch64-linux-android x86_64-linux-android
 pwsh android/build.ps1 sasco.<your account>.workers.dev
 ```
 
-Une application qui contient une adresse reçoit ses mises à jour de ce serveur : laissez `sasco.apk` à côté de `sasco-server.exe`. La première compilation crée la clé `android/sasco.keystore`. Gardez-en une copie, car sans elle on ne peut pas mettre à jour l’application de ceux qui l’ont déjà.
+Un client ou une application qui contient une adresse reçoit ses mises à jour de ce serveur : laissez `sasco-client.exe` et `sasco.apk` à côté de `sasco-server.exe`. La première compilation crée la clé `android/sasco.keystore`. Gardez-en une copie, car sans elle on ne peut pas mettre à jour l’application de ceux qui l’ont déjà.
 
 | Où | Quoi |
 | --- | --- |

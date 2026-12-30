@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.1.0
+
+- Cameras: everyone in the room can turn theirs on, in the client and in the Android app. The server also needs this version.
+- On the phone, the voices come out of the loudspeaker instead of the earpiece, and the person can choose the output while the microphone is on.
+- On the phone, the volume keys work with the microphone on.
+- The volume of the video and of each person goes up to twice the original, in the client and in the app. YouTube stays at its own maximum.
+- Two buttons beside play go back and forward 10 seconds, and a big play button shows in the middle of a paused video.
+- In the client, <kbd>J</kbd> or <kbd>←</kbd> goes back 10 seconds, <kbd>K</kbd> or <kbd>→</kbd> goes forward, and <kbd>Space</kbd> or a click on the video plays and pauses.
+- On the phone, a tap in the middle of the video plays and pauses, and two quick taps on a side go back or forward 10 seconds.
+- On phones whose player does not find out the size of a shared screen by itself, the image no longer comes out green or stretched.
+- The client lets the person choose the sound output, the microphone and the camera. YouTube always plays in the default output of Windows.
+- The client has a title bar of its own, which also holds the title of the video and the code of the room.
+- The client no longer records a crash in Windows when it closes.
+- The client looks for a new version when it opens and installs it with one click.
+
 ## 2.0.0
 
 - A client for Windows, written in Rust with Win32, takes the place of the website.

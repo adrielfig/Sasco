@@ -12,7 +12,7 @@ use anyhow::{Context, Result};
 use opus_pure::{Application, OpusEncoder};
 use tokio::sync::mpsc::Sender;
 use windows::Win32::Foundation::PROPERTYKEY;
-use windows::Win32::Media::Audio::{WAVE_FORMAT_PCM, WAVEFORMATEX};
+use windows::Win32::Media::Audio::{EDataFlow, WAVE_FORMAT_PCM, WAVEFORMATEX, eCapture, eRender};
 use windows::Win32::Media::DxMediaObjects::{DMO_MEDIA_TYPE, DMO_OUTPUT_DATA_BUFFER, IMediaObject};
 use windows::Win32::Media::MediaFoundation::{
     CWMAudioAEC, FORMAT_WaveFormatEx, MEDIASUBTYPE_PCM, MEDIATYPE_Audio,
@@ -25,6 +25,7 @@ use windows::Win32::System::Com::{
 use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
 use windows::core::{GUID, Interface};
 
+use crate::devices::{find_sound, id_of, list_sound};
 use crate::{Event, Events};
 
 const SAMPLE_RATE: u32 = 16_000; // the best that the echo canceller has
@@ -32,9 +33,10 @@ const BLOCK: usize = 320; // 20 ms
 const BITRATE: i32 = 32_000;
 const MAX_PACKET: usize = 1_000; // the server refuses more than 1500 bytes
 
-// From wmcodecdsp.h: MFPKEY_WMAAECMA_SYSTEM_MODE and two of its values
-const SYSTEM_MODE: PROPERTYKEY =
-    PROPERTYKEY { fmtid: GUID::from_u128(0x6f52c567_0360_4bd2_9617_ccbf1421c939), pid: 2 };
+// From wmcodecdsp.h: MFPKEY_WMAAECMA_DEVICE_INDEXES, MFPKEY_WMAAECMA_SYSTEM_MODE and two of its values
+const ECHO_CANCELLER_KEYS: GUID = GUID::from_u128(0x6f52c567_0360_4bd2_9617_ccbf1421c939);
+const DEVICES: PROPERTYKEY = PROPERTYKEY { fmtid: ECHO_CANCELLER_KEYS, pid: 4 };
+const SYSTEM_MODE: PROPERTYKEY = PROPERTYKEY { fmtid: ECHO_CANCELLER_KEYS, pid: 2 };
 const ECHO_CANCELLER: i32 = 0;
 const ONLY_NOISE_REDUCTION: i32 = 5; // for computers without a speaker
 
@@ -47,11 +49,20 @@ impl Drop for Microphone {
     }
 }
 
-pub fn start(voice: Sender<Vec<u8>>, events: Events) -> Result<Microphone> {
+/// `input` and `output` are the ids of the chosen devices. The echo canceller also needs to know
+/// where the sound comes out.
+pub fn start(
+    input: String,
+    output: String,
+    voice: Sender<Vec<u8>>,
+    events: Events,
+) -> Result<Microphone> {
     let running = Arc::new(AtomicBool::new(true));
     let microphone = Microphone(running.clone());
     let (ready, started) = mpsc::channel();
     thread::spawn(move || {
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let open = |mode| open(mode, &input, &output);
         let result = open(ECHO_CANCELLER).or_else(|_| open(ONLY_NOISE_REDUCTION));
         let result = result.map(|capture| {
             let _ = ready.send(Ok(()));
@@ -67,12 +78,24 @@ pub fn start(voice: Sender<Vec<u8>>, events: Events) -> Result<Microphone> {
     Ok(microphone)
 }
 
-fn open(mode: i32) -> Result<IMediaObject> {
+/// The echo canceller knows the devices by their place in the list of Windows.
+fn place_of(kind: EDataFlow, id: &str) -> Result<i32> {
+    let id = id_of(&find_sound(kind, id)?)?;
+    let place = list_sound(kind)?.iter().position(|device| device.id == id);
+    Ok(place.context("the device is gone")? as i32)
+}
+
+fn open(mode: i32, input: &str, output: &str) -> Result<IMediaObject> {
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let capture: IMediaObject = CoCreateInstance(&CWMAudioAEC, None, CLSCTX_INPROC_SERVER)?;
         let properties: IPropertyStore = capture.cast()?;
         properties.SetValue(&SYSTEM_MODE, &PROPVARIANT::from(mode))?;
+        // Without a choice, it uses the default devices by itself. A computer may have no speaker.
+        if !input.is_empty() || !output.is_empty() {
+            let output = place_of(eRender, output).unwrap_or(0);
+            let devices = output << 16 | place_of(eCapture, input)?;
+            properties.SetValue(&DEVICES, &PROPVARIANT::from(devices))?;
+        }
 
         let mut wave = WAVEFORMATEX {
             wFormatTag: WAVE_FORMAT_PCM as u16,

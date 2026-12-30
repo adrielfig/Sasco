@@ -1,4 +1,4 @@
-//! The picture of the shared screen as H.264, with the encoder and the decoder of Windows.
+//! The pictures of the shared screen and of the cameras as H.264, with the encoder and the decoder of Windows.
 //! The images are NV12: all the brightness first, then the colors at half the size.
 
 use std::mem::ManuallyDrop;
@@ -9,7 +9,6 @@ use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::System::Variant::VARIANT;
 use windows::core::{GUID, Interface};
 
-const BITRATE: u32 = 3_000_000;
 pub const FRAME_RATE: u32 = 30;
 /// Whoever arrives asks for a full image, so there is no need to repeat them often.
 const FULL_IMAGE_INTERVAL: u32 = FRAME_RATE * 60;
@@ -27,7 +26,7 @@ pub struct Encoded {
 }
 
 impl Encoder {
-    pub fn new(width: u32, height: u32) -> Result<Encoder> {
+    pub fn new(width: u32, height: u32, bitrate: u32) -> Result<Encoder> {
         unsafe {
             let transform: IMFTransform =
                 CoCreateInstance(&CLSID_MSH264EncoderMFT, None, CLSCTX_INPROC_SERVER)?;
@@ -36,7 +35,7 @@ impl Encoder {
             options.SetValue(&CODECAPI_AVEncMPVGOPSize, &VARIANT::from(FULL_IMAGE_INTERVAL))?;
 
             let output = video_type(MFVideoFormat_H264, width, height)?;
-            output.SetUINT32(&MF_MT_AVG_BITRATE, BITRATE)?;
+            output.SetUINT32(&MF_MT_AVG_BITRATE, bitrate)?;
             output.SetUINT32(&MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_Main.0 as u32)?;
             transform.SetOutputType(0, &output, 0)?;
             transform.SetInputType(0, &video_type(MFVideoFormat_NV12, width, height)?, 0)?;
@@ -73,7 +72,7 @@ pub struct Decoder {
 
 /// How the image is in the memory: the decoder adds lines and columns that are not to be shown.
 #[derive(Clone, Copy, Default)]
-struct Layout {
+pub struct Layout {
     width: usize,
     height: usize,
     row: usize,
@@ -138,9 +137,10 @@ impl Decoder {
             self.transform.SetOutputType(0, &format, 0)?;
 
             let size = format.GetUINT64(&MF_MT_FRAME_SIZE)?;
-            let (width, rows) = ((size >> 32) as usize, (size & 0xffff_ffff) as usize);
+            let (width, rows) = split(size);
+            let (width, rows) = (width as usize, rows as usize);
             let row = format.GetUINT32(&MF_MT_DEFAULT_STRIDE).map_or(width, |row| row as usize);
-            let mut layout = Layout { width, height: rows, row, rows };
+            let mut layout = Layout { row, ..Layout::new(width, rows) };
 
             let mut shown = MFVideoArea::default();
             let blob = std::slice::from_raw_parts_mut(
@@ -157,9 +157,19 @@ impl Decoder {
     }
 }
 
+/// The two numbers that Windows writes as one, such as width and height.
+pub fn split(pair: u64) -> (u32, u32) {
+    ((pair >> 32) as u32, pair as u32)
+}
+
 impl Layout {
+    /// With nothing besides what is shown.
+    pub fn new(width: usize, height: usize) -> Layout {
+        Layout { width, height, row: width, rows: height }
+    }
+
     /// Converts from the colors of video (BT.709, 16 to 235) to those of the screen.
-    fn to_image(self, data: &[u8], time: f64) -> Image {
+    pub fn to_image(self, data: &[u8], time: f64) -> Image {
         let Layout { width, height, row, rows } = self;
         let (light, colors) = data.split_at(row * rows);
         let mut pixels = vec![0; width * height * 4];
@@ -225,7 +235,7 @@ fn empty_sample(size: u32) -> Result<IMFSample> {
     }
 }
 
-fn bytes(sample: &IMFSample) -> Result<Vec<u8>> {
+pub fn bytes(sample: &IMFSample) -> Result<Vec<u8>> {
     unsafe {
         let buffer = sample.ConvertToContiguousBuffer()?;
         let (mut memory, mut size) = (std::ptr::null_mut(), 0);

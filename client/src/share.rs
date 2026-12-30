@@ -34,9 +34,10 @@ use crate::screen::{FULL_IMAGE, PARTIAL_IMAGE, SOUND, packet};
 use crate::sound::{OwnedEvent, SAMPLE_RATE, stereo_float};
 use crate::{Event, Events};
 
+const BITRATE: u32 = 3_000_000;
 const SOUND_BITRATE: i32 = 128_000;
 const SOUND_BLOCK: usize = 960; // frames in 20 ms
-const QUEUE: usize = 60; // packets
+pub const QUEUE: usize = 60; // packets
 /// With this many packets waiting, the connection is choking and images are skipped.
 const CHOKING: usize = 10;
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -107,7 +108,7 @@ impl Share {
 }
 
 #[tokio::main(flavor = "current_thread")]
-async fn send_packets(
+pub async fn send_packets(
     url: &str,
     mut queue: Receiver<Vec<u8>>,
     refresh: &AtomicBool,
@@ -157,7 +158,7 @@ fn send_images(
     session.StartCapture()?;
 
     let mut converter = Converter::new(&device, size.Width as u32, size.Height as u32)?;
-    let mut encoder = Encoder::new(converter.width, converter.height)?;
+    let mut encoder = Encoder::new(converter.width, converter.height, BITRATE)?;
     let mut image = Vec::new();
     // A window that was closed has no size. The `Closed` event of the item never arrives here.
     while running.load(Ordering::Relaxed) && item.Size()?.Width > 0 {
@@ -171,7 +172,7 @@ fn send_images(
                 let format = DirectXPixelFormat::B8G8R8A8UIntNormalized;
                 pool.Recreate(&windows_device, format, 2, size)?;
                 converter = Converter::new(&device, size.Width as u32, size.Height as u32)?;
-                encoder = Encoder::new(converter.width, converter.height)?;
+                encoder = Encoder::new(converter.width, converter.height, BITRATE)?;
                 image.clear();
                 refresh.store(true, Ordering::Relaxed);
                 continue;
@@ -182,23 +183,37 @@ fn send_images(
             changed = true;
         }
 
-        let choking = packets.capacity() < QUEUE - CHOKING;
         // A still screen makes no new images, so the last one is repeated for those who arrive.
-        if !choking && !image.is_empty() && (changed || refresh.load(Ordering::Relaxed)) {
-            let full = refresh.swap(false, Ordering::Relaxed);
+        if !image.is_empty() && (changed || refresh.load(Ordering::Relaxed)) {
             let time = start.elapsed().as_micros() as f64;
-            for encoded in encoder.encode(&image, time, full)? {
-                let kind = if encoded.full { FULL_IMAGE } else { PARTIAL_IMAGE };
-                if packets.try_send(packet(kind, encoded.time, &encoded.data)).is_err() {
-                    refresh.store(true, Ordering::Relaxed);
-                }
-            }
+            send_image(&mut encoder, &image, time, packets, refresh)?;
         }
         let interval = Duration::from_secs(1) / FRAME_RATE;
         thread::sleep(interval.saturating_sub(began.elapsed()));
     }
     session.Close()?;
     pool.Close()?;
+    Ok(())
+}
+
+/// Skips the image if the connection is choking. `refresh` asks for a full one.
+pub fn send_image(
+    encoder: &mut Encoder,
+    image: &[u8],
+    time: f64,
+    packets: &Sender<Vec<u8>>,
+    refresh: &AtomicBool,
+) -> Result<()> {
+    if packets.capacity() < QUEUE - CHOKING {
+        return Ok(());
+    }
+    let full = refresh.swap(false, Ordering::Relaxed);
+    for encoded in encoder.encode(image, time, full)? {
+        let kind = if encoded.full { FULL_IMAGE } else { PARTIAL_IMAGE };
+        if packets.try_send(packet(kind, encoded.time, &encoded.data)).is_err() {
+            refresh.store(true, Ordering::Relaxed);
+        }
+    }
     Ok(())
 }
 

@@ -1,6 +1,7 @@
-import { startAudio } from './audio.js';
+import { setVideoVolume, startAudio } from './audio.js';
+import { startCamera } from './camera.js';
 import { language, languages, setLanguage, showTexts, t } from './i18n.js';
-import { setScreenVolume, stopWatching, watchScreen } from './screen.js';
+import { watch } from './screen.js';
 import { keepSpeakers, playVoice, setMic, setVoiceVolume, startVoice } from './voice.js';
 import { openYoutube } from './youtube.js';
 
@@ -22,6 +23,8 @@ let lastFailure;
 let heardAt; // when the server last said something
 let members = [];
 let micOn = false;
+let myCamera = null; // while it is on: its id, the <video> that shows it and how to stop it
+let outputs = []; // where the sound may come out, from the best to the worst
 
 let current = null; // the video of the room
 let loadedId = null; // the video in the player
@@ -31,6 +34,7 @@ let playback = { playing: false, position: 0, receivedAt: 0 };
 let dragging = false;
 let reopenedAt = -Infinity;
 let sharing = false; // the screen of this phone
+let watchedScreen = null; // the one of someone else
 
 // Entry
 
@@ -43,7 +47,11 @@ showTexts();
 
 // MainActivity.java sends a channel to speak with it, and the address that the app was built with, if any.
 const { data: builtInServer, ports: [app] } = await window.hello;
-app.onmessage = ({ data }) => followCapture(data === 'true');
+app.onmessage = ({ data }) => {
+  const [subject, ...values] = data.split(' ');
+  if (subject === 'sharing') followCapture(values[0] === 'true');
+  if (subject === 'outputs') showOutputs(values);
+};
 $('server').value = builtInServer || localStorage.getItem('server');
 $('server').hidden = document.querySelector('label[for="server"]').hidden = Boolean(builtInServer);
 
@@ -78,6 +86,7 @@ function enterRoom() {
   $('room').hidden = false;
   history.pushState(null, ''); // so that the back button of the phone leaves the room
   startAudio();
+  setVolume(Number($('volume').value));
   startVoice(sendAudio);
 }
 
@@ -149,6 +158,8 @@ function handleMessage(message) {
     $('chat').replaceChildren();
     message.chat.forEach(addChat);
     if (micOn) send({ type: 'mic', on: true });
+    if (myCamera) send({ type: 'camera', id: myCamera.id });
+    $('camera').hidden = !message.cameras;
   }
 
   if (message.type === 'members') {
@@ -202,13 +213,14 @@ async function loadMedia() {
   video.hidden = Boolean(current?.youtube || current?.screen);
   video.removeAttribute('src');
   video.load();
-  stopWatching();
+  watchedScreen?.stop();
+  watchedScreen = null;
   if (current?.screen !== myId) stopSharing();
   if (!loadedId) return;
 
   if (current.screen) {
     if (current.screen !== myId) showSharedScreen();
-    else if (sharing) app.postMessage(`send wss://${server}/api/salas/${roomCode}/tela/${current.id}/enviar`);
+    else if (sharing) app.postMessage(`send ${imagesUrl(current.id, 'enviar')}`);
     else send({ type: 'screen', on: false });
     return;
   }
@@ -228,7 +240,7 @@ async function loadMedia() {
     const player = await openYoutube($('youtube'), current.youtube, { onStateChange: followYoutube, onError: failed });
     if (id !== loadedId) return;
     media = player;
-    media.volume = $('volume').value;
+    setVolume(Number($('volume').value));
     current.title = media.title;
     $('title').textContent = videoTitle();
     syncVideo(true);
@@ -248,10 +260,15 @@ function videoTitle() {
   return current?.title ?? '';
 }
 
+// Of a screen or a camera
+function imagesUrl(id, action) {
+  return `wss://${server}/api/salas/${roomCode}/tela/${id}/${action}`;
+}
+
 function showSharedScreen() {
   $('screen-note').textContent = t('connecting_screen', { name: current.title });
   $('screen-note').hidden = false;
-  watchScreen(`wss://${server}/api/salas/${roomCode}/tela/${current.id}/assistir`, {
+  watchedScreen = watch(imagesUrl(current.id, 'assistir'), {
     canvas: $('screen-image'),
     volume: () => $('volume').value,
     onImage: () => { $('screen-note').hidden = true; },
@@ -296,6 +313,7 @@ function showScreen() {
   const sharing = ready && current.screen === myId;
   $('sharing').hidden = picking || !sharing;
   $('controls').hidden = !ready || sharing;
+  $('big-play').hidden = !ready || Boolean(current.screen);
   $('controls').classList.toggle('live', Boolean(current?.screen));
   $('change-video').hidden = !ready || picking;
   $('title').textContent = videoTitle();
@@ -430,12 +448,22 @@ function showControls() {
   $('time').textContent = formatTime(time);
   $('toggle').querySelector('use').setAttribute('href', isPlaying() ? '#icon-pause' : '#icon-play');
   $('toggle').setAttribute('aria-label', t(isPlaying() ? 'pause' : 'play'));
+  $('big-play').classList.toggle('gone', isPlaying());
 }
 
 function togglePlay() {
   if (current?.status !== 'ready') return;
   const ended = expectedTime() >= duration();
   send({ type: 'playback', playing: !isPlaying(), position: ended ? 0 : expectedTime() });
+}
+
+function jumpTo(position) {
+  playback = { ...playback, position, receivedAt: performance.now() }; // or a play right after it would undo the jump
+  send({ type: 'playback', playing: playback.playing, position });
+}
+
+function skip(seconds) {
+  if (current?.status === 'ready') jumpTo(Math.max(0, Math.min(expectedTime() + seconds, duration())));
 }
 
 setInterval(syncVideo, 1000);
@@ -465,24 +493,60 @@ setInterval(() => {
     loadMedia();
   }
 }, 1000);
-video.onclick = togglePlay;
-$('toggle').onclick = togglePlay;
+$('toggle').onclick = $('big-play').onclick = togglePlay;
+$('back').onclick = () => skip(-10);
+$('forward').onclick = () => skip(10);
+
+// A tap in the middle plays or pauses, and two at a side skip 10 seconds. More taps skip more.
+let lastTap = { side: 0, at: 0, skipped: 0 };
+$('screen').onclick = ({ target, clientX, timeStamp }) => {
+  if (![video, $('shield'), $('screen')].includes(target)) return;
+  const { left, width } = $('screen').getBoundingClientRect();
+  const side = Math.floor(((clientX - left) / width) * 3) - 1; // -1, 0 or 1
+  if (side === 0) return togglePlay();
+
+  const again = lastTap.side === side && timeStamp - lastTap.at < 400;
+  const skipped = again ? lastTap.skipped + side * 10 : 0;
+  lastTap = { side, at: timeStamp, skipped };
+  if (skipped) {
+    skip(side * 10);
+    showSkipped(skipped);
+  }
+};
+
+function showSkipped(seconds) {
+  $('skipped').textContent = `${seconds > 0 ? '+' : '−'}${Math.abs(seconds)} s`;
+  $('skipped').classList.toggle('forward', seconds > 0);
+  $('skipped').getAnimations().forEach((animation) => animation.cancel());
+  $('skipped').animate({ opacity: [1, 1, 0], transform: ['scale(.8)', 'scale(1)', 'scale(1)'] }, 700);
+}
 
 $('seek').oninput = () => { dragging = true; };
 $('seek').onchange = () => {
   dragging = false;
-  const position = Number($('seek').value);
-  playback = { ...playback, position, receivedAt: performance.now() }; // or a play right after it would undo the jump
-  send({ type: 'playback', playing: playback.playing, position });
+  jumpTo(Number($('seek').value));
 };
 
-video.volume = $('volume').value = localStorage.getItem('volume') ?? 1;
-$('volume').oninput = () => {
-  video.volume = $('volume').value;
-  setScreenVolume($('volume').value);
-  if (media) media.volume = $('volume').value;
-  localStorage.setItem('volume', $('volume').value);
-};
+prepareVolume($('volume'), 'volume', setVolume);
+
+function setVolume(volume) {
+  setVideoVolume(video, volume);
+  watchedScreen?.setVolume(volume);
+  if (media && media !== video) media.volume = volume;
+}
+
+// 1 is the original volume, and it goes up to twice that. The choice is saved with this key.
+function prepareVolume(slider, key, onChange) {
+  const show = () => slider.classList.toggle('louder', slider.value > 1);
+  Object.assign(slider, { min: 0, max: 2, step: 0.01, value: localStorage.getItem(key) ?? 1 });
+  show();
+  slider.oninput = () => {
+    if (Math.abs(slider.value - 1) < 0.06) slider.value = 1; // easier to find again
+    show();
+    localStorage.setItem(key, slider.value);
+    onChange(Number(slider.value));
+  };
+}
 
 // Full screen
 
@@ -530,24 +594,116 @@ player.onpointermove = player.onpointerdown = () => {
 
 $('mic').onclick = async () => {
   $('mic').disabled = true;
-  showMicError('');
+  showDeviceError('');
   try {
     await setMic(!micOn);
     micOn = !micOn;
     send({ type: 'mic', on: micOn });
   } catch (error) {
     report('mic_failed', error);
-    showMicError(t('mic_failed'));
+    showDeviceError(t('mic_failed'));
   }
   $('mic').disabled = false;
   $('mic').setAttribute('aria-pressed', micOn);
   $('mic').textContent = t(micOn ? 'turn_mic_off' : 'turn_mic_on');
+  useOutput();
 };
 
-function showMicError(text) {
-  $('mic-error').textContent = text;
-  $('mic-error').hidden = !text;
+function showDeviceError(text) {
+  $('device-error').textContent = text;
+  $('device-error').hidden = !text;
 }
+
+function showOutputs(kinds) {
+  outputs = kinds;
+  useOutput();
+}
+
+// SoundOutput.java only has a say while the microphone is on.
+function useOutput() {
+  $('output').hidden = !micOn || outputs.length < 2;
+  if (!micOn) return app.postMessage('release-output');
+  const chosen = localStorage.getItem('output');
+  const output = outputs.includes(chosen) ? chosen : outputs[0];
+  $('output').replaceChildren(...outputs.map((kind) => new Option(t(`output_${kind}`), kind, false, kind === output)));
+  if (output) app.postMessage(`output ${output}`);
+}
+
+$('output').onchange = () => {
+  localStorage.setItem('output', $('output').value);
+  useOutput();
+};
+
+// Cameras
+
+$('camera').onclick = () => (myCamera ? stopMyCamera() : startMyCamera());
+
+$('facing').value = localStorage.getItem('facing') ?? 'user';
+$('facing').onchange = () => {
+  localStorage.setItem('facing', $('facing').value);
+  stopMyCamera();
+  startMyCamera();
+};
+
+async function startMyCamera() {
+  $('camera').disabled = $('facing').disabled = true;
+  showDeviceError('');
+  const id = crypto.randomUUID();
+  const facingMode = $('facing').value;
+  const video = document.createElement('video');
+  Object.assign(video, { muted: true, autoplay: true, playsInline: true });
+  video.classList.toggle('mirror', facingMode === 'user');
+  try {
+    const stop = await startCamera({ video, facingMode, url: imagesUrl(id, 'enviar'), onError: failCamera });
+    myCamera = { id, video, stop };
+    send({ type: 'camera', id });
+  } catch (error) {
+    failCamera(error);
+  }
+  $('camera').disabled = $('facing').disabled = false;
+  showMyCamera();
+}
+
+function stopMyCamera() {
+  myCamera?.stop();
+  myCamera = null;
+  send({ type: 'camera', id: null });
+  showMyCamera();
+}
+
+function failCamera(error) {
+  report('camera_failed', error);
+  stopMyCamera();
+  showDeviceError(t('camera_failed'));
+}
+
+function showMyCamera() {
+  $('camera').setAttribute('aria-pressed', Boolean(myCamera));
+  $('camera').textContent = t(myCamera ? 'turn_camera_off' : 'turn_camera_on');
+  $('facing').hidden = !myCamera;
+}
+
+const shownCameras = new Map(); // by the id of the person
+
+function showCameras() {
+  for (const [id, { camera, element, watched }] of shownCameras) {
+    if (members.some((member) => member.id === id && member.camera === camera)) continue;
+    watched?.stop();
+    element.remove();
+    shownCameras.delete(id);
+  }
+  for (const { id, camera } of members) {
+    if (!camera || shownCameras.has(id)) continue;
+    const mine = camera === myCamera?.id;
+    const element = mine ? myCamera.video : document.createElement('canvas');
+    memberItems.get(id).prepend(element);
+    if (mine) element.play(); // it stops when it leaves the page, as when the connection drops
+    const watched = mine ? null : watch(imagesUrl(camera, 'assistir'), { canvas: element });
+    shownCameras.set(id, { camera, element, watched });
+  }
+}
+
+// People
 
 const memberItems = new Map();
 
@@ -568,6 +724,7 @@ function showMembers() {
     item.classList.toggle('mic', member.mic);
     item.querySelector('span').textContent = member.mic ? t('mic_is_on') : '';
   }
+  showCameras();
 }
 
 function createMemberItem({ id, name }) {
@@ -578,14 +735,10 @@ function createMemberItem({ id, name }) {
   if (id === myId) return item;
 
   // The id changes on every entry, so the chosen volume is saved by name.
-  const key = `voz:${name}`;
   const volume = document.createElement('input');
-  Object.assign(volume, { type: 'range', min: 0, max: 1, step: 0.01, value: localStorage.getItem(key) ?? 1 });
+  volume.type = 'range';
   volume.setAttribute('aria-label', t('voice_volume', { name }));
-  volume.oninput = () => {
-    setVoiceVolume(id, Number(volume.value));
-    localStorage.setItem(key, volume.value);
-  };
+  prepareVolume(volume, `voz:${name}`, (value) => setVoiceVolume(id, value));
   setVoiceVolume(id, Number(volume.value));
   item.append(volume);
   return item;

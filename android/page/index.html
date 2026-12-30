@@ -16,6 +16,8 @@
   <svg hidden>
     <symbol id="icon-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
     <symbol id="icon-pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></symbol>
+    <symbol id="icon-back" viewBox="0 0 24 24"><path d="M12 5V1L6 6l6 5V7a6.5 6.5 0 11-6.5 6.5h-2A8.5 8.5 0 1012 5z"/><text x="12" y="16.5" font-size="7.5" font-weight="700" text-anchor="middle">10</text></symbol>
+    <symbol id="icon-forward" viewBox="0 0 24 24"><path d="M12 5V1l6 5-6 5V7a6.5 6.5 0 106.5 6.5h2A8.5 8.5 0 1112 5z"/><text x="12" y="16.5" font-size="7.5" font-weight="700" text-anchor="middle">10</text></symbol>
     <symbol id="icon-volume" viewBox="0 0 24 24"><path d="M3 9v6h4l6 5V4L7 9zM16 8a5 5 0 010 8z"/></symbol>
     <symbol id="icon-fullscreen" viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z"/></symbol>
   </svg>
@@ -50,11 +52,13 @@
 
     <section id="player">
       <div id="screen">
-        <video id="video" playsinline preload="auto"></video>
+        <video id="video" crossorigin playsinline preload="auto"></video>
         <div id="youtube" hidden></div>
         <canvas id="screen-image" hidden></canvas>
         <p id="screen-note" hidden></p>
         <div id="shield"></div>
+        <button id="big-play" class="gone" data-label="play"><svg><use href="#icon-play"/></svg></button>
+        <span id="skipped" role="status"></span>
 
         <div id="picker">
           <h2 data-text="what_to_watch"></h2>
@@ -84,12 +88,14 @@
       </div>
 
       <div id="controls" hidden>
+        <button id="back" class="icon" data-label="back_10"><svg><use href="#icon-back"/></svg></button>
         <button id="toggle" class="icon"><svg><use href="#icon-play"/></svg></button>
+        <button id="forward" class="icon" data-label="forward_10"><svg><use href="#icon-forward"/></svg></button>
         <span id="time">0:00</span>
         <input id="seek" type="range" min="0" step="0.1" value="0" data-label="video_progress">
         <span id="duration">0:00</span>
         <svg class="volume-icon"><use href="#icon-volume"/></svg>
-        <input id="volume" type="range" min="0" max="1" step="0.01" value="1" data-label="video_volume">
+        <input id="volume" type="range" data-label="video_volume">
         <button id="fullscreen" class="icon" data-label="full_screen"><svg><use href="#icon-fullscreen"/></svg></button>
       </div>
 
@@ -103,8 +109,16 @@
     <aside id="side">
       <section id="people">
         <ul id="members"></ul>
-        <button id="mic" aria-pressed="false" data-text="turn_mic_on"></button>
-        <p id="mic-error" role="alert" hidden></p>
+        <div id="devices">
+          <button id="mic" aria-pressed="false" data-text="turn_mic_on"></button>
+          <button id="camera" aria-pressed="false" hidden data-text="turn_camera_on"></button>
+          <select id="output" hidden data-label="sound_output"></select>
+          <select id="facing" hidden data-label="camera">
+            <option value="user" data-text="front_camera"></option>
+            <option value="environment" data-text="back_camera"></option>
+          </select>
+        </div>
+        <p id="device-error" role="alert" hidden></p>
       </section>
       <div id="chat-box">
         <ol id="chat" aria-live="polite"></ol>

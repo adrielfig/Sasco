@@ -1,6 +1,13 @@
 voices = 语音
 close_voices = 关闭语音
+output_speaker = 扬声器
+output_earpiece = 听筒
+output_headset = 耳机
+output_bluetooth = 蓝牙
+front_camera = 前置摄像头
+back_camera = 后置摄像头
 choose_file = 选择此设备上的视频
 
 mic_failed = 无法使用麦克风。请检查 Sasco 是否有使用权限。
+camera_failed = 无法使用摄像头。请检查 Sasco 是否有使用权限。
 video_failed = 这部手机无法播放此视频。

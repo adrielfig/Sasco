@@ -154,6 +154,8 @@ const MIN_CHUNK: u64 = 256 * 1024;
 const MAX_CHUNK: u64 = 5 * 1024 * 1024;
 const CHUNK_ATTEMPTS: usize = 5;
 
+pub const MAX_REDIRECTS: u32 = 10;
+
 pub fn upload(server: &str, room: &str, file: PathBuf, events: Events) {
     let url = format!("{server}/api/salas/{room}/video");
     thread::spawn(move || {
@@ -163,14 +165,22 @@ pub fn upload(server: &str, room: &str, file: PathBuf, events: Events) {
     });
 }
 
-fn send_file(url: &str, path: PathBuf) -> Result<()> {
+/// Speaks HTTP. After `max_redirects`, it gives the redirect itself as the answer.
+pub fn agent(max_redirects: u32) -> ureq::Agent {
     let tls = TlsConfig::builder()
         .provider(TlsProvider::NativeTls)
         .root_certs(RootCerts::PlatformVerifier)
         .build();
-    let agent = ureq::Agent::new_with_config(
-        ureq::Agent::config_builder().tls_config(tls).http_status_as_error(false).build(),
-    );
+    let config = ureq::Agent::config_builder()
+        .tls_config(tls)
+        .http_status_as_error(false)
+        .max_redirects(max_redirects)
+        .max_redirects_will_error(false);
+    ureq::Agent::new_with_config(config.build())
+}
+
+fn send_file(url: &str, path: PathBuf) -> Result<()> {
+    let agent = agent(MAX_REDIRECTS);
 
     let mut file = File::open(&path)?;
     let size = file.metadata()?.len();

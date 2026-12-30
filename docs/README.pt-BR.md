@@ -25,11 +25,12 @@ O Sasco tem dois programas. O **servidor** roda no computador de uma pessoa e gu
 ## Recursos
 
 - **Salas por código.** Crie uma sala e mande o código, como `K7QPM-3XWRA`. Quem tiver o código entra. Não há contas. Uma sala vazia por 10 minutos é apagada, junto com o vídeo.
-- **Todos no mesmo ponto.** Qualquer um pode dar play, pausar e pular, e vale para a sala toda. Diferenças pequenas somem com uma leve mudança de velocidade, sem pulo na imagem.
+- **Todos no mesmo ponto.** Qualquer um pode dar play, pausar e pular, e vale para a sala toda. Diferenças pequenas somem com uma leve mudança de velocidade, sem pulo na imagem. Volte ou avance 10 segundos com <kbd>J</kbd> e <kbd>K</kbd>, ou com dois toques no celular.
 - **Seus arquivos ou YouTube.** Envie um vídeo de até 10 GB, e o Sasco converte só o que o Windows pode não tocar. Links do YouTube tocam no player oficial.
 - **Compartilhe a tela.** A tela inteira ou uma janela, com imagem e som.
-- **Voz e chat.** Converse enquanto assiste, sem eco e com um volume para cada pessoa.
-- **Um client nativo.** Escrito em Rust com os controles, o player e os codecs que o Windows já tem. Só existe um WebView enquanto a sala assiste ao YouTube, porque o player oficial é uma página web.
+- **Voz e chat.** Converse enquanto assiste, sem eco e com um volume para cada pessoa. Escolha em qual saída ouvir e qual microfone usar, e aumente alguém até 200%.
+- **Câmeras.** Ligue a sua e veja os outros ao lado do filme. Em tela cheia, elas ficam em um canto.
+- **Um client nativo.** Escrito em Rust com os controles, o player e os codecs que o Windows já tem. Só existe um WebView enquanto a sala assiste ao YouTube, porque o player oficial é uma página web. Ele avisa quando há uma versão nova.
 - **Um app para Android.** As mesmas salas, com o vídeo, a voz e o chat. Ele também compartilha a tela do celular e se atualiza sozinho.
 - **Uma janela para o servidor.** Ligue e desligue, copie o endereço e veja quais salas estão abertas, quem está nelas e os erros que os clients tiveram.
 - **Feito para internet de casa.** Quem tem conexão lenta pula imagens em vez de ficar para trás, um envio continua depois que a internet cai, e o client volta sozinho para a sala.
@@ -67,7 +68,7 @@ Testado no Windows 10. Os programas não são assinados, então o Windows pode m
 ## Bom saber
 
 - As salas ficam só na memória. Fechar o servidor apaga as salas e os vídeos.
-- Arquivos, voz e telas passam pelo computador do servidor e usam o envio da internet dele. Uma tela compartilhada usa cerca de 3 Mbps para cada pessoa que assiste.
+- Arquivos, voz e telas passam pelo computador do servidor e usam o envio da internet dele. Uma tela compartilhada usa cerca de 3 Mbps para cada pessoa que assiste. Uma câmera usa cerca de 0,4 Mbps.
 - Alguns programas não deixam capturar a imagem, e alguns vídeos do YouTube não tocam fora do YouTube.
 - Quem tiver o endereço do seu servidor pode criar salas nele.
 - A versão 2 substituiu o site, que continua na [versão 1.0.1](https://github.com/adrielfig/Sasco/tree/v1.0.1). O servidor, o client e o app precisam ser da mesma versão.
@@ -96,7 +97,7 @@ rustup target add aarch64-linux-android x86_64-linux-android
 pwsh android/build.ps1 sasco.<your account>.workers.dev
 ```
 
-Um app com um endereço dentro recebe as atualizações desse servidor: deixe `sasco.apk` ao lado de `sasco-server.exe`. A primeira compilação cria a chave `android/sasco.keystore`. Guarde uma cópia, porque sem ela não dá para atualizar o app de quem já tem.
+Um client ou app com um endereço dentro recebe as atualizações desse servidor: deixe `sasco-client.exe` e `sasco.apk` ao lado de `sasco-server.exe`. A primeira compilação cria a chave `android/sasco.keystore`. Guarde uma cópia, porque sem ela não dá para atualizar o app de quem já tem.
 
 | Onde | O quê |
 | --- | --- |

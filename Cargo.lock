@@ -2153,7 +2153,7 @@ dependencies = [
 
 [[package]]
 name = "sasco-client"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -2168,13 +2168,14 @@ dependencies = [
  "ureq",
  "windows 0.101.0",
  "windows-core 0.101.0",
+ "windows-numerics 0.101.0",
  "winresource",
  "wry",
 ]
 
 [[package]]
 name = "sasco-server"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -3064,6 +3065,7 @@ checksum = "22fba122fa19a06b197404c06a270ca3f71336b6be37e3caacbb1f8060bd844b"
 dependencies = [
  "getrandom 0.4.4",
  "js-sys",
+ "serde_core",
  "wasm-bindgen",
 ]
 

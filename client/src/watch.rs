@@ -1,4 +1,4 @@
-//! Shows the screen that someone else is sharing.
+//! Shows the screen that someone else is sharing, or a camera.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -37,13 +37,15 @@ const SEND_BUFFER: usize = 8 * 1024;
 /// Stops when dropped.
 pub struct Watch {
     running: Arc<AtomicBool>,
-    sound: Sound,
+    sound: Option<Sound>,
 }
 
 impl Drop for Watch {
     fn drop(&mut self) {
         self.running.store(false, Ordering::Relaxed);
-        self.sound.stop_screen();
+        if let Some(sound) = &self.sound {
+            sound.stop_screen();
+        }
     }
 }
 
@@ -55,7 +57,21 @@ struct Packet {
 
 impl Watch {
     /// Tells `events` when the first image appears.
-    pub fn open(url: String, window: HWND, sound: Sound, events: Events) -> Watch {
+    pub fn open_screen(url: String, window: HWND, sound: Sound, events: Events) -> Watch {
+        Watch::open(url, window, Canvas::of_screen, Some(sound), Some(events))
+    }
+
+    pub fn open_camera(url: String, window: HWND) -> Watch {
+        Watch::open(url, window, Canvas::of_camera, None, None)
+    }
+
+    fn open(
+        url: String,
+        window: HWND,
+        canvas: fn(HWND) -> Result<Canvas>,
+        sound: Option<Sound>,
+        events: Option<Events>,
+    ) -> Watch {
         let running = Arc::new(AtomicBool::new(true));
         let watch = Watch { running: running.clone(), sound: sound.clone() };
         let window = window.0 as isize;
@@ -63,10 +79,12 @@ impl Watch {
             while running.load(Ordering::Relaxed) {
                 // Starting over fixes any error: the first image is always a full one.
                 let (images, queue) = channel();
-                let (shown, window) = (events.clone(), HWND(window as _));
-                let window = window.0 as isize;
-                let showing = thread::spawn(move || show(queue, HWND(window as _), &shown));
-                let _ = receive(&url, images, &sound, &running);
+                let events = events.clone();
+                let showing = thread::spawn(move || {
+                    let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+                    show(queue, &canvas(HWND(window as _))?, events.as_ref())
+                });
+                let _ = receive(&url, images, sound.as_ref(), &running);
                 let _ = showing.join();
             }
         });
@@ -78,7 +96,7 @@ impl Watch {
 async fn receive(
     url: &str,
     images: Sender<Packet>,
-    sound: &Sound,
+    sound: Option<&Sound>,
     running: &AtomicBool,
 ) -> Result<()> {
     let result = async {
@@ -98,7 +116,9 @@ async fn receive(
             }
             let data = packet.slice(HEADER..);
             if packet[0] == SOUND {
-                sound.play_screen(&data);
+                if let Some(sound) = sound {
+                    sound.play_screen(&data);
+                }
             } else {
                 let time = f64::from_be_bytes(packet[1..HEADER].try_into()?);
                 images.send(Packet { full: packet[0] == FULL_IMAGE, time, data })?;
@@ -113,9 +133,7 @@ async fn receive(
     result
 }
 
-fn show(queue: Receiver<Packet>, window: HWND, events: &Events) -> Result<()> {
-    let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-    let canvas = Canvas::new(window)?;
+fn show(queue: Receiver<Packet>, canvas: &Canvas, events: Option<&Events>) -> Result<()> {
     let mut decoder = Decoder::new()?;
     let mut started = false;
     // When the image of time 0 should appear, by the clock of this computer.
@@ -139,20 +157,32 @@ fn show(queue: Receiver<Packet>, window: HWND, events: &Events) -> Result<()> {
             canvas.draw(&image)?;
             if !started {
                 started = true;
-                events.send(Event::ScreenShown);
+                if let Some(events) = events {
+                    events.send(Event::ScreenShown);
+                }
             }
         }
     }
     Ok(())
 }
 
-struct Canvas {
+pub struct Canvas {
     target: ID2D1HwndRenderTarget,
     window: HWND,
+    /// Fills the window, even if the sides of the image do not fit in it.
+    fill: bool,
 }
 
 impl Canvas {
-    fn new(window: HWND) -> Result<Canvas> {
+    pub fn of_screen(window: HWND) -> Result<Canvas> {
+        Canvas::new(window, false)
+    }
+
+    pub fn of_camera(window: HWND) -> Result<Canvas> {
+        Canvas::new(window, true)
+    }
+
+    fn new(window: HWND, fill: bool) -> Result<Canvas> {
         unsafe {
             let factory: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
             let target = factory.CreateHwndRenderTarget(
@@ -164,11 +194,11 @@ impl Canvas {
                     ..Default::default()
                 },
             )?;
-            Ok(Canvas { target, window })
+            Ok(Canvas { target, window, fill })
         }
     }
 
-    fn draw(&self, image: &Image) -> Result<()> {
+    pub fn draw(&self, image: &Image) -> Result<()> {
         unsafe {
             let size = client_size(self.window);
             let area = self.target.GetPixelSize();
@@ -190,7 +220,8 @@ impl Canvas {
             )?;
             let (across, down) = (size.width as f32, size.height as f32);
             let (width, height) = (image.width as f32, image.height as f32);
-            let scale = (across / width).min(down / height);
+            let (by_width, by_height) = (across / width, down / height);
+            let scale = if self.fill { by_width.max(by_height) } else { by_width.min(by_height) };
             let (left, top) = ((across - width * scale) / 2.0, (down - height * scale) / 2.0);
             let place =
                 D2D_RECT_F { left, top, right: left + width * scale, bottom: top + height * scale };

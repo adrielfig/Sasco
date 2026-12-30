@@ -5,9 +5,11 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.media.AudioManager;
 import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewGroup.LayoutParams;
@@ -34,15 +36,16 @@ public class MainActivity extends Activity {
 
     // Codes of the requests to Android, to tell which one an answer belongs to
     private static final int SCREEN = 1;
-    private static final int MIC = 2;
+    private static final int PAGE_REQUEST = 2;
     private static final int FILE = 3;
 
     private WebView page;
     private boolean loading;
     private WebMessagePort channel;
+    private SoundOutput sound;
     private View fullscreen;
     private WebChromeClient.CustomViewCallback leaveFullscreen;
-    private PermissionRequest micRequest;
+    private PermissionRequest pageRequest;
     private ValueCallback<Uri[]> fileRequest;
 
     @Override
@@ -60,9 +63,13 @@ public class MainActivity extends Activity {
         page.setWebChromeClient(new PageRequests());
         setContentView(page);
 
-        ScreenService.onSharing = active -> channel.postMessage(new WebMessage(active.toString()));
+        ScreenService.onSharing = active -> tellPage("sharing " + active);
         page.loadUrl(PAGE);
         Update.check(this);
+    }
+
+    private void tellPage(String message) {
+        channel.postMessage(new WebMessage(message));
     }
 
     /** Only the page gets the channel; the iframe of YouTube does not see it. */
@@ -77,11 +84,31 @@ public class MainActivity extends Activity {
                     case "capture" -> captureScreen();
                     case "send" -> ScreenService.send(order[1]);
                     case "stop" -> ScreenService.stop();
+                    case "output" -> sound.use(order[1]);
+                    case "release-output" -> sound.release();
                 }
             }
         });
         WebMessage server = new WebMessage(getString(R.string.server), new WebMessagePort[] {ports[1]});
         page.postWebMessage(server, Uri.parse(PAGE));
+        closeSound();
+        sound = new SoundOutput(this, kinds -> tellPage("outputs " + String.join(" ", kinds)));
+    }
+
+    private void closeSound() {
+        if (sound != null) sound.close();
+        sound = null;
+    }
+
+    @Override
+    public boolean onKeyDown(int key, KeyEvent event) {
+        int direction = switch (key) {
+            case KeyEvent.KEYCODE_VOLUME_UP -> AudioManager.ADJUST_RAISE;
+            case KeyEvent.KEYCODE_VOLUME_DOWN -> AudioManager.ADJUST_LOWER;
+            default -> 0;
+        };
+        if (direction != 0 && sound != null && sound.changeVolume(direction)) return true;
+        return super.onKeyDown(key, event);
     }
 
     @Override
@@ -94,18 +121,19 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         ScreenService.stop();
+        closeSound();
         page.destroy();
         super.onDestroy();
     }
 
     private void captureScreen() {
         // This permission is also the one to capture sound. Without it, the screen goes silent.
-        if (canRecordAudio()) askForScreen();
+        if (has(Manifest.permission.RECORD_AUDIO)) askForScreen();
         else requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, SCREEN);
     }
 
-    private boolean canRecordAudio() {
-        return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+    private boolean has(String permission) {
+        return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
     }
 
     private void askForScreen() {
@@ -115,12 +143,12 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         if (request == SCREEN) askForScreen();
-        if (request == MIC) answerMicRequest();
+        if (request == PAGE_REQUEST) answerPage(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
     }
 
-    private void answerMicRequest() {
-        if (canRecordAudio()) micRequest.grant(new String[] {PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-        else micRequest.deny();
+    private void answerPage(boolean allowed) {
+        if (allowed) pageRequest.grant(pageRequest.getResources());
+        else pageRequest.deny();
     }
 
     @Override
@@ -174,14 +202,16 @@ public class MainActivity extends Activity {
     private class PageRequests extends WebChromeClient {
         @Override
         public void onPermissionRequest(PermissionRequest request) {
-            // The YouTube iframe asks for other things; Sasco only asks for the microphone.
+            // The YouTube iframe asks for other things; Sasco asks for the microphone or the camera.
             if (!HOST.equals(request.getOrigin().getHost())) {
                 request.deny();
                 return;
             }
-            micRequest = request;
-            if (canRecordAudio()) answerMicRequest();
-            else requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, MIC);
+            pageRequest = request;
+            boolean camera = request.getResources()[0].equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE);
+            String permission = camera ? Manifest.permission.CAMERA : Manifest.permission.RECORD_AUDIO;
+            if (has(permission)) answerPage(true);
+            else requestPermissions(new String[] {permission}, PAGE_REQUEST);
         }
 
         @Override

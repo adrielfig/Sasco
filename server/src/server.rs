@@ -1,4 +1,4 @@
-//! What the clients reach: the rooms, the uploads, the videos and the screens.
+//! What the clients reach: the rooms, the uploads, the videos, the screens and the cameras.
 
 use std::time::Duration;
 
@@ -53,7 +53,9 @@ pub async fn run(listener: TcpListener, rooms: Rooms) -> std::io::Result<()> {
         .route("/api/salas/{room}/tela/{id}/enviar", any(send_screen))
         .route("/api/salas/{room}/tela/{id}/assistir", any(watch_screen))
         .nest_service("/media", ServeDir::new(MEDIA))
-        // Whoever built the Android app for this server leaves its file here (android/java/app/sasco/Update.java).
+        // Whoever built the clients for this server leaves their files here, for the updates
+        // (client/src/update.rs and android/java/app/sasco/Update.java).
+        .route_service("/sasco-client.exe", ServeFile::new("sasco-client.exe"))
         .route_service("/sasco.apk", ServeFile::new("sasco.apk"))
         .layer(CorsLayer::permissive()) // the page of the Android app does not come from here
         .with_state(rooms);

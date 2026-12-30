@@ -25,11 +25,12 @@ Sasco besteht aus zwei Programmen. Der **Server** läuft auf dem Computer einer 
 ## Funktionen
 
 - **Räume per Code.** Erstelle einen Raum und verschicke seinen Code, wie `K7QPM-3XWRA`. Wer ihn hat, kann eintreten. Es gibt keine Konten. Ein Raum, der 10 Minuten leer bleibt, wird samt Video gelöscht.
-- **Alle an derselben Stelle.** Jeder kann abspielen, pausieren und springen, und es gilt für den ganzen Raum. Kleine Unterschiede verschwinden mit einer leichten Änderung der Geschwindigkeit, ohne Sprung im Bild.
+- **Alle an derselben Stelle.** Jeder kann abspielen, pausieren und springen, und es gilt für den ganzen Raum. Kleine Unterschiede verschwinden mit einer leichten Änderung der Geschwindigkeit, ohne Sprung im Bild. Mit <kbd>J</kbd> und <kbd>K</kbd>, oder mit zweimal Tippen auf dem Handy, geht es 10 Sekunden zurück oder vor.
 - **Deine Dateien oder YouTube.** Schicke ein Video mit bis zu 10 GB, und Sasco wandelt nur um, was Windows vielleicht nicht abspielt. YouTube-Links laufen im offiziellen Player.
 - **Teile deinen Bildschirm.** Den ganzen Bildschirm oder ein Fenster, mit Bild und Ton.
-- **Sprache und Chat.** Sprecht beim Schauen, ohne Echo und mit eigener Lautstärke für jede Person.
-- **Ein nativer Client.** In Rust geschrieben, mit den Steuerelementen, dem Player und den Codecs, die Windows schon hat. Ein WebView gibt es nur, während der Raum YouTube schaut, denn der offizielle Player ist eine Webseite.
+- **Sprache und Chat.** Sprecht beim Schauen, ohne Echo und mit eigener Lautstärke für jede Person. Lautsprecher und Mikrofon wählst du selbst, und jede Person lässt sich bis auf 200 % lauter stellen.
+- **Kameras.** Schalte deine ein und sieh die anderen neben dem Film. Im Vollbild bleiben sie in einer Ecke.
+- **Ein nativer Client.** In Rust geschrieben, mit den Steuerelementen, dem Player und den Codecs, die Windows schon hat. Ein WebView gibt es nur, während der Raum YouTube schaut, denn der offizielle Player ist eine Webseite. Er sagt Bescheid, wenn es eine neue Version gibt.
 - **Eine Android-App.** Dieselben Räume, mit Video, Sprache und Chat. Sie teilt auch den Bildschirm des Handys und aktualisiert sich selbst.
 - **Ein Fenster für den Server.** Schalte ihn an und aus, kopiere seine Adresse und sieh, welche Räume offen sind, wer darin ist und welche Fehler die Clients hatten.
 - **Für das Internet zu Hause gemacht.** Bei langsamer Verbindung werden Bilder übersprungen, statt zurückzufallen, ein Upload geht nach einem Ausfall weiter, und der Client kehrt von selbst in den Raum zurück.
@@ -67,7 +68,7 @@ Unter Windows 10 getestet. Die Programme sind nicht signiert, daher kann Windows
 ## Gut zu wissen
 
 - Räume liegen nur im Speicher. Wenn der Server schließt, sind Räume und Videos gelöscht.
-- Dateien, Sprache und Bildschirme laufen über den Computer des Servers und nutzen dessen Upload. Ein geteilter Bildschirm braucht etwa 3 Mbps pro Zuschauer.
+- Dateien, Sprache und Bildschirme laufen über den Computer des Servers und nutzen dessen Upload. Ein geteilter Bildschirm braucht etwa 3 Mbps pro Zuschauer. Eine Kamera braucht etwa 0,4 Mbps.
 - Manche Programme lassen ihr Bild nicht aufnehmen, und manche YouTube-Videos laufen nicht außerhalb von YouTube.
 - Wer die Adresse deines Servers hat, kann dort Räume erstellen.
 - Version 2 hat die Website ersetzt, die weiter in [Version 1.0.1](https://github.com/adrielfig/Sasco/tree/v1.0.1) steht. Server, Client und App müssen dieselbe Version haben.
@@ -96,7 +97,7 @@ rustup target add aarch64-linux-android x86_64-linux-android
 pwsh android/build.ps1 sasco.<your account>.workers.dev
 ```
 
-Eine App mit eingebauter Adresse bekommt ihre Updates von diesem Server: Lege `sasco.apk` neben `sasco-server.exe`. Beim ersten Bauen entsteht der Schlüssel `android/sasco.keystore`. Bewahre eine Kopie auf, denn ohne ihn lässt sich die App bei denen, die sie schon haben, nicht aktualisieren.
+Ein Client oder eine App mit eingebauter Adresse bekommt die Updates von diesem Server: Lege `sasco-client.exe` und `sasco.apk` neben `sasco-server.exe`. Beim ersten Bauen entsteht der Schlüssel `android/sasco.keystore`. Bewahre eine Kopie auf, denn ohne ihn lässt sich die App bei denen, die sie schon haben, nicht aktualisieren.
 
 | Wo | Was |
 | --- | --- |

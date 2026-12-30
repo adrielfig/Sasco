@@ -1,13 +1,13 @@
 //! The controls of Windows (buttons, text fields, sliders and labels), in the colors of Sasco.
 
+use std::mem::ManuallyDrop;
+
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D1_ALPHA_MODE_IGNORE, D2D1_COLOR_F, D2D1_PIXEL_FORMAT,
+    D2D_RECT_F, D2D_SIZE_F, D2D1_ALPHA_MODE_IGNORE, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED,
+    D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN, D2D1_PIXEL_FORMAT,
 };
-use windows::Win32::Graphics::Direct2D::{
-    D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_RENDER_TARGET_PROPERTIES, D2D1_ROUNDED_RECT,
-    D2D1CreateFactory, ID2D1DCRenderTarget, ID2D1Factory,
-};
+use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -18,6 +18,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, Tr
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, w};
+use windows_numerics::Vector2;
 
 use crate::texts::t;
 
@@ -27,7 +28,7 @@ const SEAT_LIT: COLORREF = color(0x33, 0x1d, 0x22);
 const EDGE: COLORREF = color(0x44, 0x27, 0x2c);
 pub const TEXT: COLORREF = color(0xf4, 0xe8, 0xdf);
 pub const QUIET: COLORREF = color(0xbb, 0xa3, 0x9a);
-const RED: COLORREF = color(0xd8, 0x44, 0x3a);
+pub const RED: COLORREF = color(0xd8, 0x44, 0x3a);
 const RED_LIT: COLORREF = color(0xe5, 0x5a, 0x50);
 pub const LAMP: COLORREF = color(0xff, 0xcf, 0x8f);
 
@@ -44,10 +45,56 @@ pub enum Look {
     Plain,
     Play,
     Pause,
+    Back10,
+    Forward10,
     FullScreen,
+    Settings,
+    // Of the title bar
+    Minimize,
+    Maximize,
+    Restore,
+    Close,
+}
+
+/// In the order of [`Look`].
+const LOOKS: [Look; 13] = [
+    Look::Normal,
+    Look::Primary,
+    Look::Plain,
+    Look::Play,
+    Look::Pause,
+    Look::Back10,
+    Look::Forward10,
+    Look::FullScreen,
+    Look::Settings,
+    Look::Minimize,
+    Look::Maximize,
+    Look::Restore,
+    Look::Close,
+];
+
+impl Look {
+    /// The drawing of the button in the font of icons of Windows.
+    fn icon(self) -> Option<u16> {
+        match self {
+            Look::Settings => Some(0xe713),
+            Look::Minimize => Some(0xe921),
+            Look::Maximize => Some(0xe922),
+            Look::Restore => Some(0xe923),
+            Look::Close => Some(0xe8bb),
+            _ => None,
+        }
+    }
+
+    fn in_title_bar(self) -> bool {
+        matches!(self, Look::Minimize | Look::Maximize | Look::Restore | Look::Close)
+    }
 }
 
 // From winuser.h and commctrl.h
+/// The place of the original volume in a slider.
+pub const VOLUME_STEPS: f64 = 100.0;
+
 const SS_NOPREFIX: u32 = 0x80;
 const TBM_GETPOS: u32 = WM_USER;
 
@@ -98,6 +145,16 @@ pub fn button(parent: HWND, id: u16, look: Look) -> HWND {
     button
 }
 
+/// One of those in the corner of the window, which the Tab key skips.
+pub fn title_bar_button(parent: HWND, id: u16, look: Look) -> HWND {
+    let button = button(parent, id, look);
+    unsafe {
+        let style = GetWindowLongW(button, GWL_STYLE) as u32 & !WS_TABSTOP.0;
+        SetWindowLongW(button, GWL_STYLE, style as i32);
+    }
+    button
+}
+
 pub fn set_look(button: HWND, look: Look) {
     unsafe {
         if SetWindowLongPtrW(button, GWLP_USERDATA, look as isize) != look as isize {
@@ -117,6 +174,16 @@ pub fn slider(parent: HWND, id: u16) -> HWND {
     let style = TBS_NOTICKS | TBS_FIXEDLENGTH;
     let slider = child(parent, TRACKBAR_CLASSW, style | WS_TABSTOP.0, id);
     let _ = unsafe { SetWindowSubclass(slider, Some(jump_to_click), 0, 0) };
+    slider
+}
+
+/// It goes up to twice the original volume.
+pub fn volume_slider(parent: HWND, id: u16) -> HWND {
+    let slider = slider(parent, id);
+    send(slider, TBM_SETRANGEMAX, 0, VOLUME_STEPS as isize * 2);
+    send(slider, TBM_SETLINESIZE, 0, 10);
+    // For `draw_slider`.
+    unsafe { SetWindowLongPtrW(slider, GWLP_USERDATA, VOLUME_STEPS as isize) };
     slider
 }
 
@@ -255,6 +322,10 @@ pub fn set_font(control: HWND, font: HFONT) {
 
 /// Windows would mix two fonts in Chinese and Japanese texts, so each language names its own.
 pub fn create_font(points: i32, weight: FONT_WEIGHT, dpi: u32) -> HFONT {
+    create_font_named(t("font"), points, weight, dpi)
+}
+
+fn create_font_named(name: &str, points: i32, weight: FONT_WEIGHT, dpi: u32) -> HFONT {
     unsafe {
         CreateFontW(
             -(points * dpi as i32 / 72),
@@ -270,7 +341,7 @@ pub fn create_font(points: i32, weight: FONT_WEIGHT, dpi: u32) -> HFONT {
             CLIP_DEFAULT_PRECIS,
             CLEARTYPE_QUALITY,
             DEFAULT_PITCH.0 as u32,
-            &HSTRING::from(t("font")),
+            &HSTRING::from(name),
         )
     }
 }
@@ -300,12 +371,10 @@ fn add_chat_text(chat: HWND, text: &str, color: COLORREF, bold: bool) {
 
 // Drawing
 
-struct Painter {
-    target: ID2D1DCRenderTarget,
-}
-
 thread_local! {
-    static PAINTER: Painter = unsafe {
+    // It is never released: that would happen as the program ends, when Direct2D is already gone,
+    // and Windows would record a crash.
+    static PAINTER: ManuallyDrop<ID2D1DCRenderTarget> = unsafe {
         let factory: ID2D1Factory =
             D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None).unwrap();
         let target = factory.CreateDCRenderTarget(&D2D1_RENDER_TARGET_PROPERTIES {
@@ -318,7 +387,7 @@ thread_local! {
             dpiY: 96.0,
             ..Default::default()
         });
-        Painter { target: target.unwrap() }
+        ManuallyDrop::new(target.unwrap())
     };
     pub static BACKGROUND: HBRUSH = unsafe { CreateSolidBrush(HOUSE) };
     pub static FIELD: HBRUSH = unsafe { CreateSolidBrush(SEAT) };
@@ -334,13 +403,14 @@ struct Box {
     border: Option<COLORREF>,
 }
 
+fn solid(color: COLORREF) -> D2D1_COLOR_F {
+    let part = |shift: u32| (color.0 >> shift & 0xff) as f32 / 255.0;
+    D2D1_COLOR_F { r: part(0), g: part(8), b: part(16), a: 1.0 }
+}
+
 /// Draws smooth boxes, which GDI does not do.
 fn draw_boxes(dc: HDC, area: &RECT, background: Option<COLORREF>, boxes: &[Box]) {
-    let solid = |color: COLORREF| {
-        let part = |shift: u32| (color.0 >> shift & 0xff) as f32 / 255.0;
-        D2D1_COLOR_F { r: part(0), g: part(8), b: part(16), a: 1.0 }
-    };
-    PAINTER.with(|Painter { target }| unsafe {
+    PAINTER.with(|target| unsafe {
         if target.BindDC(dc, area).is_err() {
             return;
         }
@@ -374,31 +444,41 @@ fn draw_boxes(dc: HDC, area: &RECT, background: Option<COLORREF>, boxes: &[Box])
     });
 }
 
+fn look_of(button: HWND) -> Look {
+    let look = unsafe { GetWindowLongPtrW(button, GWLP_USERDATA) };
+    LOOKS[look as usize]
+}
+
 const HOVER: PCWSTR = w!("SascoHover");
 
 pub fn draw_button(item: &DRAWITEMSTRUCT) {
     let has = |state: ODS_FLAGS| item.itemState.0 & state.0 != 0;
     let button = item.hwndItem;
-    let look = unsafe { GetWindowLongPtrW(button, GWLP_USERDATA) };
-    let is = |other: Look| look == other as isize;
+    let look = look_of(button);
+    let is = |other: Look| look == other;
     let lit = unsafe { !GetPropW(button, HOVER).is_invalid() } || has(ODS_SELECTED);
     let scale = unsafe { GetDpiForWindow(button) } as f32 / 96.0;
     let (width, height) = (item.rcItem.right as f32, item.rcItem.bottom as f32);
 
     let (fill, border) = if is(Look::Primary) {
         (Some(if lit { RED_LIT } else { RED }), None)
-    } else if is(Look::Normal) {
+    } else if is(Look::Normal) || is(Look::Settings) {
         (Some(if lit { SEAT_LIT } else { SEAT }), Some(EDGE))
+    } else if is(Look::Close) {
+        (lit.then_some(RED), None)
+    } else if look.in_title_bar() {
+        (lit.then_some(SEAT_LIT), None)
     } else {
         (lit.then_some(SEAT), None)
     };
     let focused = has(ODS_FOCUS) && !has(ODS_NOFOCUSRECT);
+    let (margin, radius) = if look.in_title_bar() { (0.0, 0.0) } else { (0.5, 8.0 * scale) };
     let mut boxes = vec![Box {
-        left: 0.5,
-        top: 0.5,
-        right: width - 0.5,
-        bottom: height - 0.5,
-        radius: 8.0 * scale,
+        left: margin,
+        top: margin,
+        right: width - margin,
+        bottom: height - margin,
+        radius,
         fill,
         border: if focused { Some(LAMP) } else { border },
     }];
@@ -434,7 +514,16 @@ pub fn draw_button(item: &DRAWITEMSTRUCT) {
         SetBkMode(item.hDC, TRANSPARENT);
         let disabled = has(ODS_DISABLED) || is(Look::Plain);
         SetTextColor(item.hDC, if disabled { QUIET } else { TEXT });
-        if is(Look::Play) {
+        if let Some(icon) = look.icon() {
+            let points = if is(Look::Settings) { 11 } else { 8 };
+            let dpi = GetDpiForWindow(button);
+            let font = create_font_named("Segoe MDL2 Assets", points, FW_NORMAL, dpi);
+            let old = SelectObject(item.hDC, font.into());
+            let mut area = item.rcItem;
+            DrawTextW(item.hDC, &mut [icon], &mut area, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            SelectObject(item.hDC, old);
+            let _ = DeleteObject(font.into());
+        } else if is(Look::Play) {
             let point = |dx: f32, dy: f32| windows::Win32::Foundation::POINT {
                 x: (x + dx * scale) as i32,
                 y: (y + dy * scale) as i32,
@@ -445,6 +534,16 @@ pub fn draw_button(item: &DRAWITEMSTRUCT) {
             let _ = Polygon(item.hDC, &[point(-5.0, -8.0), point(8.0, 0.0), point(-5.0, 8.0)]);
             SelectObject(item.hDC, old_brush);
             SelectObject(item.hDC, old_pen);
+        } else if is(Look::Back10) || is(Look::Forward10) {
+            draw_round_arrow(item.hDC, &item.rcItem, scale, is(Look::Back10));
+            let font = create_font_named("Segoe UI", 7, FW_BOLD, GetDpiForWindow(button));
+            let old = SelectObject(item.hDC, font.into());
+            let mut area = item.rcItem;
+            area.top += (4.0 * scale) as i32;
+            let flags = DT_CENTER | DT_VCENTER | DT_SINGLELINE;
+            DrawTextW(item.hDC, &mut [b'1' as u16, b'0' as u16], &mut area, flags);
+            SelectObject(item.hDC, old);
+            let _ = DeleteObject(font.into());
         } else if !is(Look::Pause) && !is(Look::FullScreen) {
             let mut area = item.rcItem;
             let mut text: Vec<u16> = text(button).encode_utf16().chain([0]).collect();
@@ -453,6 +552,48 @@ pub fn draw_button(item: &DRAWITEMSTRUCT) {
             DrawTextW(item.hDC, &mut text[..end], &mut area, flags);
         }
     }
+}
+
+/// Almost a circle, with an arrow at the top that points to the side of the skip.
+fn draw_round_arrow(dc: HDC, area: &RECT, scale: f32, back: bool) {
+    let side = if back { scale } else { -scale };
+    let (x, y) = (area.right as f32 / 2.0, area.bottom as f32 / 2.0 + 2.0 * scale);
+    let point = |dx: f32, dy: f32| Vector2::new(x + dx * side, y + dy * scale);
+    let radius = 9.5;
+    let draw = |target: &ID2D1DCRenderTarget| unsafe {
+        let shape = target.GetFactory()?.CreatePathGeometry()?;
+        let lines = shape.Open()?;
+        lines.BeginFigure(point(0.0, -radius), D2D1_FIGURE_BEGIN_HOLLOW);
+        lines.AddArc(&D2D1_ARC_SEGMENT {
+            point: point(-radius, 0.0),
+            size: D2D_SIZE_F { width: radius * scale, height: radius * scale },
+            rotationAngle: 0.0,
+            sweepDirection: if back {
+                D2D1_SWEEP_DIRECTION_CLOCKWISE
+            } else {
+                D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE
+            },
+            arcSize: D2D1_ARC_SIZE_LARGE,
+        });
+        lines.EndFigure(D2D1_FIGURE_END_OPEN);
+        lines.Close()?;
+
+        let head = target.GetFactory()?.CreatePathGeometry()?;
+        let lines = head.Open()?;
+        lines.BeginFigure(point(0.5, -radius - 4.5), D2D1_FIGURE_BEGIN_FILLED);
+        lines.AddLine(point(-5.0, -radius));
+        lines.AddLine(point(0.5, -radius + 4.5));
+        lines.EndFigure(D2D1_FIGURE_END_CLOSED);
+        lines.Close()?;
+
+        target.BindDC(dc, area)?;
+        let brush = target.CreateSolidColorBrush(&solid(TEXT), None)?;
+        target.BeginDraw();
+        target.DrawGeometry(&shape, &brush, 1.8 * scale, None);
+        target.FillGeometry(&head, &brush, None);
+        target.EndDraw(None, None)
+    };
+    let _ = PAINTER.with(|target| draw(target));
 }
 
 /// Answers the drawing notifications of a slider.
@@ -480,12 +621,14 @@ pub fn draw_slider(draw: &NMCUSTOMDRAW) -> u32 {
                 border: None,
             };
             let done = (thumb.left + thumb.right) as f32 / 2.0;
-            draw_boxes(
-                draw.hdc,
-                &area,
-                Some(HOUSE),
-                &[line(channel.right as f32, EDGE), line(done, RED)],
-            );
+            let mut lines = vec![line(channel.right as f32, EDGE), line(done, RED)];
+            // What is louder than the original has another color.
+            let original = unsafe { GetWindowLongPtrW(slider, GWLP_USERDATA) } as f64;
+            if original > 0.0 && slider_position(slider) > original {
+                let middle = (channel.left + channel.right) as f32 / 2.0;
+                lines = vec![line(channel.right as f32, EDGE), line(done, LAMP), line(middle, RED)];
+            }
+            draw_boxes(draw.hdc, &area, Some(HOUSE), &lines);
         }
         TBCD_THUMB => {
             let (width, height) =
@@ -513,14 +656,18 @@ pub fn draw_slider(draw: &NMCUSTOMDRAW) -> u32 {
     CDRF_SKIPDEFAULT
 }
 
+pub fn class_name(control: HWND) -> String {
+    let mut class = [0; 32];
+    let size = unsafe { GetClassNameW(control, &mut class) } as usize;
+    String::from_utf16_lossy(&class[..size])
+}
+
 /// Draws the frame of each text field that is showing in the window.
 pub fn frame_edits(window: HWND, dc: HDC) {
     unsafe {
         let mut control = GetWindow(window, GW_CHILD).unwrap_or_default();
         while !control.is_invalid() {
-            let mut class = [0; 8];
-            let size = GetClassNameW(control, &mut class) as usize;
-            if String::from_utf16_lossy(&class[..size]) == "Edit" && is_visible(control) {
+            if class_name(control) == "Edit" && is_visible(control) {
                 let mut area = RECT::default();
                 let _ = GetWindowRect(control, &mut area);
                 let mut corners = [

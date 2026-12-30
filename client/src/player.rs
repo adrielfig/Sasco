@@ -2,27 +2,41 @@
 
 use anyhow::Result;
 use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Media::Audio::eRender;
 use windows::Win32::Media::MediaFoundation::{
-    CLSID_MFMediaEngineClassFactory, IMFAttributes, IMFMediaEngineClassFactory, IMFMediaEngineEx,
-    IMFMediaEngineNotify, IMFMediaEngineNotify_Impl, MF_E_CLOCK_STATE_ALREADY_SET,
-    MF_MEDIA_ENGINE_CALLBACK, MF_MEDIA_ENGINE_EVENT_ERROR, MF_MEDIA_ENGINE_EVENT_LOADEDMETADATA,
-    MF_MEDIA_ENGINE_PLAYBACK_HWND, MF_MEDIA_ENGINE_READY_HAVE_FUTURE_DATA, MFCreateAttributes,
+    CLSID_MFMediaEngineClassFactory, IMFAttributes, IMFMediaEngineAudioEndpointId,
+    IMFMediaEngineClassFactory, IMFMediaEngineEx, IMFMediaEngineNotify, IMFMediaEngineNotify_Impl,
+    MF_E_CLOCK_STATE_ALREADY_SET, MF_MEDIA_ENGINE_CALLBACK, MF_MEDIA_ENGINE_EVENT_ERROR,
+    MF_MEDIA_ENGINE_EVENT_LOADEDMETADATA, MF_MEDIA_ENGINE_PLAYBACK_HWND,
+    MF_MEDIA_ENGINE_READY_HAVE_FUTURE_DATA, MFCreateAttributes,
 };
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
-use windows::core::{BSTR, Interface, implement};
+use windows::core::{BSTR, HSTRING, Interface, implement};
 
+use crate::boost::Boost;
+use crate::devices::{find_sound, id_of};
 use crate::{Event, Events};
 
 /// Closes when dropped.
 pub struct Player {
     engine: IMFMediaEngineEx,
+    boost: Boost,
+    /// The id of the chosen audio device, or none for the default one of Windows.
+    output: Option<HSTRING>,
     window: HWND,
 }
 
 impl Player {
+    /// `output` is the id of the chosen audio device, or nothing for the default one of Windows.
     /// Tells `events` when the video is ready to play, or if it fails.
-    pub fn open(url: &str, window: HWND, volume: f64, events: Events) -> Result<Player> {
+    pub fn open(
+        url: &str,
+        window: HWND,
+        volume: f64,
+        output: &str,
+        events: Events,
+    ) -> Result<Player> {
         unsafe {
             let mut attributes: Option<IMFAttributes> = None;
             MFCreateAttributes(&mut attributes, 2)?;
@@ -34,9 +48,18 @@ impl Player {
             let factory: IMFMediaEngineClassFactory =
                 CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER)?;
             let engine: IMFMediaEngineEx = factory.CreateInstance(0, &attributes)?.cast()?;
-            engine.SetVolume(volume)?;
-            engine.SetSource(&BSTR::from(url))?;
-            Ok(Player { engine, window })
+            let boost = Boost::new(1.0);
+            engine.InsertAudioEffect(&boost.effect(), true)?;
+            let output = if output.is_empty() {
+                None
+            } else {
+                Some(HSTRING::from(id_of(&find_sound(eRender, output)?)?))
+            };
+            let player = Player { engine, boost, output, window };
+            player.use_output();
+            player.engine.SetSource(&BSTR::from(url))?;
+            player.set_volume(volume);
+            Ok(player)
         }
     }
 
@@ -68,11 +91,23 @@ impl Player {
     }
 
     pub fn set_speed(&self, speed: f64) {
+        self.use_output();
         let _ = unsafe { self.engine.SetPlaybackRate(speed) };
     }
 
+    /// A new speed makes the player open the audio device again, and it forgets which one.
+    fn use_output(&self) {
+        if let Some(output) = &self.output
+            && let Ok(engine) = self.engine.cast::<IMFMediaEngineAudioEndpointId>()
+        {
+            let _ = unsafe { engine.SetAudioEndpointId(output) };
+        }
+    }
+
+    /// Above 1, it is louder than the original.
     pub fn set_volume(&self, volume: f64) {
-        let _ = unsafe { self.engine.SetVolume(volume) };
+        let _ = unsafe { self.engine.SetVolume(volume.min(1.0)) };
+        self.boost.set(volume.max(1.0) as f32);
     }
 
     /// Fits the picture to the window, whose size has changed.

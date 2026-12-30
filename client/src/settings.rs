@@ -17,6 +17,10 @@ pub struct Settings {
     pub volume: f64,
     /// The volume of the voice of each person, by name, because the id changes on every entry.
     pub voices: BTreeMap<String, f64>,
+    /// The ids of the chosen devices, or nothing for the default ones of Windows.
+    pub output: String,
+    pub input: String,
+    pub camera: String,
 }
 
 impl Default for Settings {
@@ -27,6 +31,9 @@ impl Default for Settings {
             language: String::new(),
             volume: 1.0,
             voices: BTreeMap::new(),
+            output: String::new(),
+            input: String::new(),
+            camera: String::new(),
         }
     }
 }

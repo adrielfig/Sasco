@@ -40,9 +40,16 @@ stop_sharing = Stop sharing
 
 play = Play
 pause = Pause
+back_10 = Back 10 seconds
+forward_10 = Forward 10 seconds
 video_progress = Video progress
 video_volume = Video volume
 full_screen = Full screen
+
+minimize = Minimize
+maximize = Maximize
+close = Close
+update_to = Update to version {version}
 
 chat = Chat
 close_chat = Close chat
@@ -53,6 +60,13 @@ turn_mic_off = Turn off microphone
 mic_is_on = microphone on
 you = {name} (you)
 voice_volume = Volume of {name}'s voice
+turn_camera_on = Turn on camera
+turn_camera_off = Turn off camera
+devices = Sound and camera
+sound_output = Sound output
+microphone = Microphone
+camera = Camera
+system_default = Windows default
 
 joined = {name} joined
 left = {name} left
@@ -63,6 +77,7 @@ screen_started = {name} is sharing the screen
 screen_stopped = {name} stopped sharing the screen
 
 mic_failed = The microphone could not be used. Check if it is connected and allowed in the Windows settings.
+camera_failed = Could not use the camera. Check that it is connected and that no other program is using it.
 capture_failed = The screen could not be captured.
 video_failed = This video could not be played on this computer.
 upload_failed = The upload failed. Try again.

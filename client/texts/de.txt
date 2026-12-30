@@ -40,9 +40,16 @@ stop_sharing = Teilen beenden
 
 play = Abspielen
 pause = Pause
+back_10 = 10 Sekunden zurück
+forward_10 = 10 Sekunden vor
 video_progress = Position im Video
 video_volume = Lautstärke des Videos
 full_screen = Vollbild
+
+minimize = Minimieren
+maximize = Maximieren
+close = Schließen
+update_to = Auf Version {version} aktualisieren
 
 chat = Chat
 close_chat = Chat schließen
@@ -53,6 +60,13 @@ turn_mic_off = Mikrofon ausschalten
 mic_is_on = Mikrofon an
 you = {name} (du)
 voice_volume = Lautstärke der Stimme von {name}
+turn_camera_on = Kamera einschalten
+turn_camera_off = Kamera ausschalten
+devices = Ton und Kamera
+sound_output = Tonausgabe
+microphone = Mikrofon
+camera = Kamera
+system_default = Windows-Standard
 
 joined = {name} ist jetzt dabei
 left = {name} ist gegangen
@@ -63,6 +77,7 @@ screen_started = {name} teilt den Bildschirm
 screen_stopped = {name} teilt den Bildschirm nicht mehr
 
 mic_failed = Das Mikrofon konnte nicht verwendet werden. Prüfe, ob es angeschlossen und in den Windows-Einstellungen erlaubt ist.
+camera_failed = Die Kamera konnte nicht verwendet werden. Prüfe, ob sie angeschlossen ist und kein anderes Programm sie benutzt.
 capture_failed = Der Bildschirm konnte nicht aufgenommen werden.
 video_failed = Dieses Video konnte auf diesem Computer nicht abgespielt werden.
 upload_failed = Das Hochladen ist fehlgeschlagen. Versuche es noch einmal.

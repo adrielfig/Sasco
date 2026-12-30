@@ -8,14 +8,16 @@ use std::sync::mpsc;
 use std::time::Instant;
 
 use anyhow::Result;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, LoadLibraryW};
 use windows::Win32::UI::Controls::*;
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus, VK_F11};
+use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetFocus, SetFocus, VIRTUAL_KEY, VK_F11, VK_J, VK_K, VK_LEFT, VK_RIGHT, VK_SPACE,
+};
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -24,8 +26,8 @@ use windows::core::{HSTRING, PCWSTR, w};
 use crate::controls::*;
 use crate::room::App;
 use crate::settings::{self, BUILT_IN_SERVER};
-use crate::texts::{self, t};
-use crate::{Events, WM_EVENT};
+use crate::texts::{self, t, t_with};
+use crate::{Events, WM_EVENT, big_play, update};
 
 // Ids of the controls
 const LANGUAGE: u16 = 100;
@@ -47,12 +49,25 @@ const PLAY: u16 = 130;
 const SEEK: u16 = 131;
 const VOLUME: u16 = 132;
 const FULL_SCREEN: u16 = 133;
+const BACK_10: u16 = 135;
+const FORWARD_10: u16 = 136;
 const SHOW_CHAT: u16 = 134;
 const MICROPHONE: u16 = 140;
+const CAMERA: u16 = 143;
+const DEVICES: u16 = 144;
+pub const OUTPUT: u16 = 145;
+pub const INPUT: u16 = 146;
+pub const CAMERA_DEVICE: u16 = 147;
 const CHAT_TEXT: u16 = 141;
 const SEND: u16 = 142;
+const UPDATE: u16 = 150;
+const MINIMIZE: u16 = 151;
+const MAXIMIZE: u16 = 152;
+const CLOSE: u16 = 153;
 
-pub const VOLUME_STEPS: f64 = 100.0;
+/// At 96 dots per inch, as every other size here before `s` changes it.
+const TITLE_BAR: i32 = 48;
+
 const TIMER_MILLISECONDS: u32 = 200;
 
 static HIDE_CURSOR: AtomicBool = AtomicBool::new(false);
@@ -74,6 +89,12 @@ fn with_app(act: impl FnOnce(&mut App)) {
 }
 
 pub struct Ui {
+    // Title bar
+    brand: HWND,
+    update: HWND,
+    minimize: HWND,
+    maximize: HWND,
+    close: HWND,
     // Entry
     title: HWND,
     language: HWND,
@@ -89,13 +110,14 @@ pub struct Ui {
     server_label: HWND,
     pub server: HWND,
     pub entry_error: HWND,
-    // Top of the room
+    // In the title bar, only in the room
     pub video_title: HWND,
     pub room_code: HWND,
     pub copy_code: HWND,
     change_video: HWND,
     leave: HWND,
     // Where the video goes
+    pub big_play: HWND,
     pub video_stage: HWND,
     pub youtube_stage: HWND,
     pub screen_stage: HWND,
@@ -114,7 +136,9 @@ pub struct Ui {
     stop_sharing: HWND,
     // Under the video
     bar: HWND,
+    back_10: HWND,
     pub play: HWND,
+    forward_10: HWND,
     pub time: HWND,
     pub seek: HWND,
     pub volume: HWND,
@@ -122,7 +146,16 @@ pub struct Ui {
     full_screen: HWND,
     // Side
     pub microphone: HWND,
-    pub microphone_error: HWND,
+    pub camera: HWND,
+    devices: HWND,
+    /// Of the microphone or the camera.
+    pub device_error: HWND,
+    output_label: HWND,
+    pub output: HWND,
+    input_label: HWND,
+    pub input: HWND,
+    camera_label: HWND,
+    pub camera_device: HWND,
     pub chat: HWND,
     pub chat_text: HWND,
     send: HWND,
@@ -132,6 +165,12 @@ impl Ui {
     fn new(window: HWND) -> Ui {
         let bar = create_bar(window);
         let ui = Ui {
+            brand: label(window, TEXT),
+            update: button(window, UPDATE, Look::Primary),
+            minimize: title_bar_button(window, MINIMIZE, Look::Minimize),
+            maximize: title_bar_button(window, MAXIMIZE, Look::Maximize),
+            close: title_bar_button(window, CLOSE, Look::Close),
+
             title: label(window, TEXT),
             language: combo_box(window, LANGUAGE),
             entry_text: label(window, QUIET),
@@ -153,6 +192,7 @@ impl Ui {
             change_video: button(window, CHANGE_VIDEO, Look::Normal),
             leave: button(window, LEAVE, Look::Plain),
 
+            big_play: create_big_play(window),
             video_stage: create_stage(window),
             youtube_stage: create_stage(window),
             screen_stage: create_stage(window),
@@ -171,15 +211,25 @@ impl Ui {
             stop_sharing: button(window, STOP_SHARING, Look::Primary),
 
             bar,
+            back_10: button(bar, BACK_10, Look::Back10),
             play: button(bar, PLAY, Look::Play),
+            forward_10: button(bar, FORWARD_10, Look::Forward10),
             time: label(bar, QUIET),
             seek: slider(bar, SEEK),
-            volume: slider(bar, VOLUME),
+            volume: volume_slider(bar, VOLUME),
             show_chat: button(bar, SHOW_CHAT, Look::Normal),
             full_screen: button(bar, FULL_SCREEN, Look::FullScreen),
 
             microphone: button(window, MICROPHONE, Look::Normal),
-            microphone_error: label(window, LAMP),
+            camera: button(window, CAMERA, Look::Normal),
+            devices: button(window, DEVICES, Look::Settings),
+            device_error: label(window, LAMP),
+            output_label: label(window, QUIET),
+            output: combo_box(window, OUTPUT),
+            input_label: label(window, QUIET),
+            input: combo_box(window, INPUT),
+            camera_label: label(window, QUIET),
+            camera_device: combo_box(window, CAMERA_DEVICE),
             chat: chat(window),
             chat_text: edit(window, CHAT_TEXT, 1000, 0),
             send: button(window, SEND, Look::Normal),
@@ -188,8 +238,9 @@ impl Ui {
             send(ui.language, CB_ADDSTRING, 0, HSTRING::from(name).as_ptr() as isize);
         }
         send(ui.language, CB_SETCURSEL, texts::chosen_index(), 0);
-        send(ui.volume, TBM_SETRANGEMAX, 1, VOLUME_STEPS as isize);
-        for control in [bar, ui.play, ui.time, ui.seek, ui.volume, ui.full_screen] {
+        for control in
+            [bar, ui.back_10, ui.play, ui.forward_10, ui.time, ui.seek, ui.volume, ui.full_screen]
+        {
             show(control, control != bar);
         }
         ui
@@ -217,13 +268,24 @@ impl Ui {
             (self.stop_sharing, "stop_sharing"),
             (self.full_screen, "full_screen"),
             (self.seek, "video_progress"),
+            (self.back_10, "back_10"),
+            (self.forward_10, "forward_10"),
             (self.volume, "video_volume"),
             (self.microphone, "turn_mic_on"),
+            (self.camera, "turn_camera_on"),
+            (self.devices, "devices"),
+            (self.output_label, "sound_output"),
+            (self.input_label, "microphone"),
+            (self.camera_label, "camera"),
             (self.send, "send"),
+            (self.minimize, "minimize"),
+            (self.maximize, "maximize"),
+            (self.close, "close"),
         ] {
             set_text(control, t(key));
         }
         set_text(self.title, "Sasco");
+        set_text(self.brand, "Sasco");
         set_hint(self.code, "XXXXX-XXXXX");
         set_hint(self.server, "https://…");
         set_hint(self.youtube_url, t("youtube_link"));
@@ -237,7 +299,9 @@ impl Ui {
         unsafe {
             let _ = EnumChildWindows(Some(window), Some(set_font_of), LPARAM(normal.0 as isize));
         }
-        for control in [self.enter, self.use_link, self.stop_sharing, self.room_code] {
+        for control in
+            [self.enter, self.use_link, self.stop_sharing, self.room_code, self.update, self.brand]
+        {
             set_font(control, bold);
         }
         set_font(self.question, create_font(15, FW_SEMIBOLD, dpi));
@@ -273,6 +337,8 @@ pub fn run() -> Result<()> {
         RegisterClassW(&class(w!("Sasco"), window_proc, HBRUSH::default()));
         RegisterClassW(&class(w!("SascoBar"), bar_proc, house));
         RegisterClassW(&class(w!("SascoStage"), stage_proc, black));
+        RegisterClassW(&class(w!("SascoCamera"), camera_proc, black));
+        RegisterClassW(&class(w!("SascoBigPlay"), big_play_proc, HBRUSH::default()));
 
         let settings = settings::load();
         texts::choose(&settings.language);
@@ -298,14 +364,15 @@ pub fn run() -> Result<()> {
             (&raw const dark).cast(),
             size_of_val(&dark) as u32,
         );
-        let scale = |size: i32| size * GetDpiForWindow(window) as i32 / 96;
-        SetWindowPos(window, None, 0, 0, scale(1100), scale(720), SWP_NOMOVE | SWP_NOZORDER)?;
+        let (width, height) = (scale(window, 1100), scale(window, 720));
+        SetWindowPos(window, None, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER)?;
 
         let (sender, queue) = mpsc::channel();
         let events = Events { sender, window: window.0 as isize };
         let ui = Ui::new(window);
         ui.write_texts();
         ui.set_fonts(window);
+        update::check(events.clone());
         APP.set(Some(App::new(window, ui, settings, events, queue)));
         with_app(|app| app.arrange());
         SetTimer(Some(window), 1, TIMER_MILLISECONDS, None);
@@ -316,6 +383,8 @@ pub fn run() -> Result<()> {
         while GetMessageW(&mut message, None, 0, 0).as_bool() {
             if message.message == WM_KEYDOWN && message.wParam.0 == VK_F11.0 as usize {
                 with_app(|app| app.toggle_full_screen());
+            } else if message.message == WM_KEYDOWN && press_key(&message) {
+                // It was for the video.
             } else if !IsDialogMessageW(window, &message).as_bool() {
                 let _ = TranslateMessage(&message);
                 DispatchMessageW(&message);
@@ -344,7 +413,9 @@ extern "system" fn window_proc(
                     }
                 }
                 LANGUAGE if notice == CBN_SELCHANGE => with_app(|app| app.change_language()),
-                LANGUAGE => {}
+                OUTPUT | INPUT | CAMERA_DEVICE if notice == CBN_SELCHANGE => {
+                    with_app(|app| app.choose_device(id));
+                }
                 _ if id == IDOK.0 as u16 => press_enter(window),
                 _ if id == IDCANCEL.0 as u16 => with_app(|app| app.press_escape()),
                 _ if notice == BN_CLICKED => with_app(|app| app.click(id)),
@@ -366,26 +437,46 @@ extern "system" fn window_proc(
             });
         }
         WM_GETMINMAXINFO => {
-            let scale = |size: i32| size * unsafe { GetDpiForWindow(window) } as i32 / 96;
             let limits = unsafe { &mut *(lparam.0 as *mut MINMAXINFO) };
-            limits.ptMinTrackSize = POINT { x: scale(800), y: scale(600) };
+            limits.ptMinTrackSize = POINT { x: scale(window, 800), y: scale(window, 600) };
+        }
+        // The title bar is drawn here, so its place becomes part of the inside of the window.
+        WM_NCCALCSIZE if wparam.0 != 0 && has_title_bar(window) => unsafe {
+            let area = &raw mut (*(lparam.0 as *mut NCCALCSIZE_PARAMS)).rgrc[0];
+            let top = (*area).top;
+            DefWindowProcW(window, message, wparam, lparam);
+            // A maximized window goes over the edges of the monitor.
+            (*area).top = top + if IsZoomed(window).as_bool() { border(window) } else { 0 };
+        },
+        WM_NCHITTEST if has_title_bar(window) => {
+            let place = unsafe { DefWindowProcW(window, message, wparam, lparam) };
+            if place.0 != HTCLIENT as isize {
+                return place;
+            }
+            let mut mouse = POINT { x: lparam.0 as i16 as i32, y: (lparam.0 >> 16) as i16 as i32 };
+            let _ = unsafe { ScreenToClient(window, &mut mouse) };
+            let maximized = unsafe { IsZoomed(window) }.as_bool();
+            return LRESULT(match mouse.y {
+                y if y < border(window) && !maximized => HTTOP,
+                y if y < scale(window, TITLE_BAR) => HTCAPTION,
+                _ => HTCLIENT,
+            } as isize);
         }
         WM_ERASEBKGND => return LRESULT(1),
         WM_PAINT => unsafe {
             let mut paint = PAINTSTRUCT::default();
             let dc = BeginPaint(window, &mut paint);
             FillRect(dc, &paint.rcPaint, BACKGROUND.with(|brush| *brush));
+            draw_title_bar(window, dc);
             frame_edits(window, dc);
             let _ = EndPaint(window, &paint);
         },
         WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX | WM_CTLCOLORBTN => unsafe {
             let (dc, control) = (HDC(wparam.0 as _), HWND(lparam.0 as _));
-            let is_label = message == WM_CTLCOLORSTATIC && GetDlgCtrlID(control) as u16 != LANGUAGE;
+            // A combo box also sends this message, but only labels have no id.
+            let is_label = message == WM_CTLCOLORSTATIC && GetDlgCtrlID(control) == 0;
             let color = GetWindowLongPtrW(control, GWLP_USERDATA) as u32;
-            SetTextColor(
-                dc,
-                if is_label { windows::Win32::Foundation::COLORREF(color) } else { TEXT },
-            );
+            SetTextColor(dc, if is_label { COLORREF(color) } else { TEXT });
             SetBkColor(dc, if is_label { HOUSE } else { SEAT });
             let brush = if is_label { &BACKGROUND } else { &FIELD };
             return LRESULT(brush.with(|brush| brush.0 as isize));
@@ -408,6 +499,47 @@ extern "system" fn window_proc(
     LRESULT(0)
 }
 
+fn scale(window: HWND, size: i32) -> i32 {
+    size * unsafe { GetDpiForWindow(window) } as i32 / 96
+}
+
+/// In full screen there is none.
+fn has_title_bar(window: HWND) -> bool {
+    unsafe { GetWindowLongW(window, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0 }
+}
+
+/// The part around the window that the mouse takes to change its size.
+fn border(window: HWND) -> i32 {
+    unsafe {
+        let dpi = GetDpiForWindow(window);
+        GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi)
+    }
+}
+
+/// The icon, and a light under the bar that fades to the right.
+fn draw_title_bar(window: HWND, dc: HDC) {
+    let s = |size| scale(window, size);
+    unsafe {
+        let mut area = RECT::default();
+        let _ = GetClientRect(window, &mut area);
+        let point = |x: i32, y: i32, color: COLORREF| {
+            let part = |shift: u32| (color.0 >> shift & 0xff) as u16 * 0x101;
+            TRIVERTEX { x, y, Red: part(0), Green: part(8), Blue: part(16), Alpha: 0 }
+        };
+        let (top, bottom) = (s(TITLE_BAR) - s(2), s(TITLE_BAR));
+        let light = [point(0, top, RED), point(area.right, bottom, HOUSE)];
+        let ends = GRADIENT_RECT { UpperLeft: 0, LowerRight: 1 };
+        let _ = GradientFill(dc, &light, (&raw const ends).cast(), 1, GRADIENT_FILL_RECT_H);
+
+        let instance = GetModuleHandleW(None).unwrap_or_default();
+        let (size, id) = (s(22), PCWSTR(1 as _));
+        if let Ok(icon) = LoadImageW(Some(instance.into()), id, IMAGE_ICON, size, size, LR_SHARED) {
+            let y = (top - size) / 2;
+            let _ = DrawIconEx(dc, s(14), y, HICON(icon.0), size, size, 0, None, DI_NORMAL);
+        }
+    }
+}
+
 /// Enter does what the button beside the field does, or clicks the button that has the focus.
 fn press_enter(window: HWND) {
     let focus = unsafe { GetFocus() };
@@ -417,7 +549,7 @@ fn press_enter(window: HWND) {
         ROOM_NAME => CREATE,
         YOUTUBE_URL => USE_LINK,
         CHAT_TEXT => SEND,
-        0 | LANGUAGE => return,
+        0 | LANGUAGE | OUTPUT | INPUT | CAMERA_DEVICE => return,
         button => button,
     };
     send(window, WM_COMMAND, button as usize, 0);
@@ -431,6 +563,60 @@ fn create_bar(window: HWND) -> HWND {
 /// A black area for a player to draw in.
 fn create_stage(window: HWND) -> HWND {
     create_area(window, w!("SascoStage"), WINDOW_EX_STYLE(0), WS_CLIPCHILDREN)
+}
+
+fn create_big_play(window: HWND) -> HWND {
+    create_area(window, w!("SascoBigPlay"), WS_EX_LAYERED, WINDOW_STYLE(0))
+}
+
+extern "system" fn big_play_proc(
+    button: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    match message {
+        WM_LBUTTONUP => with_app(|app| app.click_video()),
+        WM_TIMER => big_play::fade(button),
+        WM_SIZE => big_play::draw(button),
+        _ => return unsafe { DefWindowProcW(button, message, wparam, lparam) },
+    }
+    LRESULT(0)
+}
+
+/// The keys of the video. Returns false when the key is not one, or when the person is writing.
+fn press_key(message: &MSG) -> bool {
+    let class = class_name(message.hwnd);
+    let writing = class == "Edit" || class == "ComboBox";
+    let repeated = message.lParam.0 >> 30 & 1 == 1;
+    let id = match VIRTUAL_KEY(message.wParam.0 as u16) {
+        VK_SPACE => PLAY,
+        VK_J | VK_LEFT => BACK_10,
+        VK_K | VK_RIGHT => FORWARD_10,
+        _ => return false,
+    };
+    let mut in_room = false;
+    with_app(|app| {
+        in_room = app.in_room();
+        if in_room && !writing && !repeated {
+            app.click(id);
+        }
+    });
+    in_room && !writing
+}
+
+/// A black area for the camera of a person.
+pub fn create_camera_area(window: HWND) -> HWND {
+    create_area(window, w!("SascoCamera"), WINDOW_EX_STYLE(0), WINDOW_STYLE(0))
+}
+
+extern "system" fn camera_proc(
+    area: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    unsafe { DefWindowProcW(area, message, wparam, lparam) }
 }
 
 fn create_area(window: HWND, class: PCWSTR, ex: WINDOW_EX_STYLE, style: WINDOW_STYLE) -> HWND {
@@ -457,7 +643,7 @@ extern "system" fn stage_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     match message {
-        WM_LBUTTONUP => with_app(|app| app.click(PLAY)),
+        WM_LBUTTONUP => with_app(|app| app.click_video()),
         WM_SETCURSOR if HIDE_CURSOR.load(Ordering::Relaxed) => unsafe {
             SetCursor(None);
             return LRESULT(1);
@@ -465,6 +651,11 @@ extern "system" fn stage_proc(
         _ => return unsafe { DefWindowProcW(stage, message, wparam, lparam) },
     }
     LRESULT(0)
+}
+
+fn bring_to_top(control: HWND) {
+    let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+    let _ = unsafe { SetWindowPos(control, Some(HWND_TOP), 0, 0, 0, 0, flags) };
 }
 
 fn ask_for_file(window: HWND) -> Option<PathBuf> {
@@ -498,6 +689,8 @@ impl App {
             SHARE_SCREEN => self.choose_screen(),
             STOP_SHARING => self.stop_sharing(),
             PLAY => self.toggle_play(),
+            BACK_10 => self.skip(-10.0),
+            FORWARD_10 => self.skip(10.0),
             FULL_SCREEN => self.toggle_full_screen(),
             SHOW_CHAT => {
                 self.chat_open = !self.chat_open;
@@ -505,9 +698,24 @@ impl App {
                 self.arrange();
             }
             MICROPHONE => self.toggle_microphone(),
+            CAMERA => self.toggle_camera(),
+            DEVICES => self.toggle_devices(),
             SEND => self.send_chat(),
+            UPDATE => self.install_update(),
+            MINIMIZE => self.order_window(SC_MINIMIZE),
+            MAXIMIZE => {
+                let maximized = unsafe { IsZoomed(self.window) }.as_bool();
+                self.order_window(if maximized { SC_RESTORE } else { SC_MAXIMIZE });
+            }
+            CLOSE => self.order_window(SC_CLOSE),
             _ => {}
         }
+    }
+
+    /// Posted, because the window tells about its changes, and the app is busy with the click now.
+    pub fn order_window(&self, order: u32) {
+        let order = WPARAM(order as usize);
+        let _ = unsafe { PostMessageW(Some(self.window), WM_SYSCOMMAND, order, LPARAM(0)) };
     }
 
     fn change_language(&mut self) {
@@ -517,6 +725,11 @@ impl App {
         self.ui.write_texts();
         self.ui.set_fonts(self.window);
         self.arrange();
+    }
+
+    fn click_video(&mut self) {
+        let _ = unsafe { SetFocus(Some(self.window)) }; // the keys stop going to the chat
+        self.toggle_play();
     }
 
     fn focus_first_field(&self) {
@@ -593,12 +806,37 @@ impl App {
     pub fn arrange(&mut self) {
         let mut area = RECT::default();
         let _ = unsafe { GetClientRect(self.window, &mut area) };
-        let dpi = unsafe { GetDpiForWindow(self.window) } as i32;
-        let s = |size: i32| size * dpi / 96;
+        let window = self.window;
+        let s = |size| scale(window, size);
+        self.arrange_title_bar(area.right, s);
         self.arrange_entry(area.right, area.bottom, s);
         self.arrange_room(area.right, area.bottom, s);
         self.resize_media();
         let _ = unsafe { InvalidateRect(Some(self.window), None, false) };
+    }
+
+    fn arrange_title_bar(&self, width: i32, s: impl Fn(i32) -> i32) {
+        let ui = &self.ui;
+        let visible = self.full.is_none();
+        for control in [ui.brand, ui.minimize, ui.maximize, ui.close] {
+            show(control, visible);
+        }
+        let height = s(TITLE_BAR) - s(2);
+        let (brand, line) = measure(ui.brand, "Sasco");
+        place(ui.brand, s(44), (height - line) / 2, brand, line);
+        for (index, button) in [ui.close, ui.maximize, ui.minimize].into_iter().enumerate() {
+            place(button, width - s(46) * (index as i32 + 1), 0, s(46), height);
+        }
+        let maximized = unsafe { IsZoomed(self.window) }.as_bool();
+        set_look(ui.maximize, if maximized { Look::Restore } else { Look::Maximize });
+
+        let update = self.update.as_ref().filter(|_| !self.in_room());
+        show(ui.update, update.is_some());
+        if let Some(update) = update {
+            set_text(ui.update, &t_with("update_to", &[("version", &update.version)]));
+            let size = measure(ui.update, &text(ui.update)).0 + s(28);
+            place(ui.update, width - s(46) * 3 - s(12) - size, s(6), size, s(34));
+        }
     }
 
     fn arrange_entry(&self, width: i32, height: i32, s: impl Fn(i32) -> i32) {
@@ -628,14 +866,14 @@ impl App {
         if !visible {
             return;
         }
-        place(ui.language, width - s(196), s(16), s(180), s(300));
+        place(ui.language, width - s(196), s(TITLE_BAR + 16), s(180), s(300));
 
         let column = s(400);
         let x = (width - column) / 2;
         let error = text_height(ui.entry_error, column);
         let intro = text_height(ui.entry_text, column);
-        let mut y =
-            ((height - s(if asks_server { 470 } else { 394 }) - error - intro) / 2).max(s(8));
+        let mut y = ((height - s(if asks_server { 470 } else { 394 }) - error - intro) / 2)
+            .max(s(TITLE_BAR));
         place(ui.title, x - s(3), y, column, s(66));
         y += s(70);
         place(ui.entry_text, x, y, column, intro);
@@ -676,25 +914,26 @@ impl App {
         let full = self.full.is_some();
         let view = self.view();
 
-        let header = if full { 0 } else { s(60) };
+        let header = if full { 0 } else { s(TITLE_BAR) };
         for control in [ui.video_title, ui.room_code, ui.copy_code, ui.leave] {
             show(control, in_room && !full);
         }
         show(ui.change_video, in_room && !full && view.can_change);
         if in_room && !full {
-            let mut right = width - s(12);
+            let mut right = width - s(46) * 3 - s(8);
             for button in [ui.leave, ui.change_video, ui.copy_code] {
                 if is_visible(button) {
                     let size = measure(button, &text(button)).0 + s(28);
                     right -= size;
-                    place(button, right, s(11), size, s(38));
+                    place(button, right, s(6), size, s(34));
                     right -= s(8);
                 }
             }
             let (code, line) = measure(ui.room_code, &text(ui.room_code));
             right -= code + s(6);
             place(ui.room_code, right, (header - line) / 2, code + s(4), line);
-            place(ui.video_title, s(16), (header - line) / 2, right - s(32), line);
+            let left = s(60) + measure(ui.brand, "Sasco").0;
+            place(ui.video_title, left, (header - line) / 2, right - s(16) - left, line);
         }
 
         // Side
@@ -702,35 +941,76 @@ impl App {
         let side = if side_visible { s(330) } else { 0 };
         let x = width - side + s(12);
         let inside = side - s(24);
-        let mut y = if full { s(12) } else { header };
-        let rows_fit = ((height / 2 - y) / s(34)).max(1) as usize;
-        for (index, row) in self.rows.iter().enumerate() {
-            let visible = side_visible && index < rows_fit;
+        let mut y = if full { s(12) } else { header + s(8) };
+        let cameras = self.rows.iter().filter(|row| row.camera.is_some()).count() as i32;
+        let others = self.rows.len() as i32 - cameras;
+        let room_for_cameras = height * 6 / 10 - y - others * s(34);
+        let camera_size = (room_for_cameras / cameras.max(1) - s(8)).clamp(s(56), s(110));
+        for row in &self.rows {
+            let tall = if row.camera.is_some() { camera_size + s(8) } else { s(34) };
+            let visible = side_visible && y + tall <= height * 6 / 10;
             show(row.label, visible);
             if let Some(volume) = row.volume {
                 show(volume, visible);
             }
-            if visible {
+            if let Some(camera) = row.camera.as_ref().filter(|_| side_visible) {
+                show(camera.area, visible);
+                place(camera.area, x, y, camera_size, camera_size);
+            }
+            if !visible {
+                continue;
+            }
+            if row.camera.is_some() {
+                let beside = camera_size + s(10);
+                let slider = if row.volume.is_some() { s(30) } else { 0 };
+                place(row.label, x + beside, y, inside - beside, camera_size - slider);
+                if let Some(volume) = row.volume {
+                    let bottom = y + camera_size - s(26);
+                    place(volume, x + beside, bottom, inside - beside, s(26));
+                }
+            } else {
                 let slider = if row.volume.is_some() { s(110) } else { 0 };
                 place(row.label, x, y + s(7), inside - slider - s(6), s(22));
                 if let Some(volume) = row.volume {
                     place(volume, x + inside - slider, y + s(4), slider, s(26));
                 }
-                y += s(34);
             }
+            y += tall;
         }
-        for control in [ui.microphone, ui.chat, ui.chat_text, ui.send] {
+        for control in [ui.microphone, ui.devices, ui.chat, ui.chat_text, ui.send] {
             show(control, side_visible);
         }
-        let has_error = !text(ui.microphone_error).is_empty();
-        show(ui.microphone_error, side_visible && has_error);
+        show(ui.camera, side_visible && self.cameras_allowed);
+        let has_error = !text(ui.device_error).is_empty();
+        show(ui.device_error, side_visible && has_error);
+        let choices = [
+            (ui.output_label, ui.output),
+            (ui.input_label, ui.input),
+            (ui.camera_label, ui.camera_device),
+        ];
+        for (label, choice) in choices {
+            show(label, side_visible && self.devices_open);
+            show(choice, side_visible && self.devices_open);
+        }
         if side_visible {
-            place(ui.microphone, x, y + s(4), inside, s(40));
-            y += s(56);
+            place(ui.microphone, x, y + s(4), inside - s(48), s(40));
+            place(ui.devices, x + inside - s(40), y + s(4), s(40), s(40));
+            y += s(52);
+            if self.cameras_allowed {
+                place(ui.camera, x, y, inside, s(40));
+                y += s(48);
+            }
             if has_error {
-                let error = text_height(ui.microphone_error, inside);
-                place(ui.microphone_error, x, y, inside, error);
+                let error = text_height(ui.device_error, inside);
+                place(ui.device_error, x, y, inside, error);
                 y += error + s(10);
+            }
+            if self.devices_open {
+                for (label, choice) in choices {
+                    place(label, x, y, inside, s(20));
+                    place(choice, x, y + s(22), inside, s(300));
+                    y += s(60);
+                }
             }
             let bottom = height - s(54);
             place(ui.chat, x, y, inside, bottom - s(8) - y);
@@ -747,7 +1027,7 @@ impl App {
         let stage_height = height - header - if full { 0 } else { bar };
         let live = view.live || !view.controls;
         place(ui.bar, 0, height - bar, across, bar);
-        for control in [ui.play, ui.time, ui.seek] {
+        for control in [ui.back_10, ui.play, ui.forward_10, ui.seek] {
             show(control, !live);
         }
         show(ui.volume, view.controls);
@@ -770,10 +1050,16 @@ impl App {
             }
             right -= s(120);
             place(ui.volume, right, s(15), s(112), s(26));
-            place(ui.play, s(8), s(8), s(44), s(40));
+            for (index, button) in [ui.back_10, ui.play, ui.forward_10].into_iter().enumerate() {
+                place(button, s(8) + s(46) * index as i32, s(8), s(44), s(40));
+            }
             let (time, line) = measure(ui.time, "0:00:00 / 0:00:00");
-            place(ui.time, s(62), (bar - line) / 2, time, line);
-            let seek = s(62) + time + s(6);
+            let after = s(154);
+            place(ui.time, after, (bar - line) / 2, time, line);
+            // In a narrow window, the slider is more useful than the time.
+            let narrow = right - after - time < s(170);
+            show(ui.time, !live && !narrow);
+            let seek = if narrow { after } else { after + time + s(6) };
             place(ui.seek, seek, s(15), right - seek - s(16), s(26));
         }
 
@@ -786,10 +1072,22 @@ impl App {
             place(stage, 0, header, across, stage_height);
             show(stage, visible);
         }
+        let size = s(140);
+        place(ui.big_play, (across - size) / 2, header + (stage_height - size) / 2, size, size);
+        show(ui.big_play, view.controls && !live);
+        bring_to_top(ui.big_play);
         show(ui.bar, bar_visible);
-        unsafe {
-            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
-            let _ = SetWindowPos(ui.bar, Some(HWND_TOP), 0, 0, 0, 0, flags);
+        bring_to_top(ui.bar);
+
+        // In full screen, with the chat closed, the cameras stay in a corner of the film.
+        if in_room && !side_visible {
+            let mut y = s(16);
+            for camera in self.rows.iter().filter_map(|row| row.camera.as_ref()) {
+                place(camera.area, s(16), y, s(140), s(140));
+                show(camera.area, true);
+                bring_to_top(camera.area);
+                y += s(148);
+            }
         }
 
         for control in [ui.question, ui.youtube_url, ui.use_link, ui.choose_file, ui.share_screen] {

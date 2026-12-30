@@ -1,9 +1,13 @@
 #![windows_subsystem = "windows"]
 //! The client of Sasco: enters a room by its code, to watch videos together.
 
+mod big_play;
+mod boost;
+mod camera;
 mod connection;
 mod controls;
 mod converter;
+mod devices;
 mod h264;
 mod microphone;
 mod player;
@@ -13,6 +17,7 @@ mod settings;
 mod share;
 mod sound;
 mod texts;
+mod update;
 mod watch;
 mod window;
 mod youtube;
@@ -36,10 +41,12 @@ pub enum Event {
     Youtube(youtube::State),
     UploadFailed(anyhow::Error),
     MicrophoneFailed(anyhow::Error),
+    CameraFailed(anyhow::Error),
     ScreenChosen(GraphicsCaptureItem),
     ShareEnded,
     ShareFailed(anyhow::Error),
     ScreenShown,
+    NewVersion(update::Update),
 }
 
 pub const WM_EVENT: u32 = WM_APP;

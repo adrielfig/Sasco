@@ -25,11 +25,12 @@ Sasco tiene dos programas. El **servidor** funciona en el ordenador de una perso
 ## Funciones
 
 - **Salas por código.** Crea una sala y envía su código, como `K7QPM-3XWRA`. Quien lo tenga puede entrar. No hay cuentas. Una sala vacía durante 10 minutos se borra, junto con su vídeo.
-- **Todos en el mismo punto.** Cualquiera puede reproducir, pausar y saltar, y vale para toda la sala. Las diferencias pequeñas desaparecen con un ligero cambio de velocidad, sin saltos en la imagen.
+- **Todos en el mismo punto.** Cualquiera puede reproducir, pausar y saltar, y vale para toda la sala. Las diferencias pequeñas desaparecen con un ligero cambio de velocidad, sin saltos en la imagen. Retrocede o avanza 10 segundos con <kbd>J</kbd> y <kbd>K</kbd>, o con dos toques en el móvil.
 - **Tus archivos o YouTube.** Envía un vídeo de hasta 10 GB, y Sasco convierte solo lo que Windows quizá no reproduzca. Los enlaces de YouTube se ven en el reproductor oficial.
 - **Comparte tu pantalla.** La pantalla entera o una ventana, con imagen y sonido.
-- **Voz y chat.** Habla mientras miras, sin eco y con un volumen para cada persona.
-- **Un cliente nativo.** Escrito en Rust con los controles, el reproductor y los códecs que Windows ya tiene. Solo hay un WebView mientras la sala ve YouTube, porque su reproductor oficial es una página web.
+- **Voz y chat.** Habla mientras miras, sin eco y con un volumen para cada persona. Elige qué altavoz y qué micrófono usar, y sube a alguien hasta el 200 %.
+- **Cámaras.** Enciende la tuya y mira a los demás junto a la película. En pantalla completa se quedan en una esquina.
+- **Un cliente nativo.** Escrito en Rust con los controles, el reproductor y los códecs que Windows ya tiene. Solo hay un WebView mientras la sala ve YouTube, porque su reproductor oficial es una página web. Avisa cuando hay una versión nueva.
 - **Una app para Android.** Las mismas salas, con el vídeo, la voz y el chat. También comparte la pantalla del móvil y se actualiza sola.
 - **Una ventana para el servidor.** Enciéndelo y apágalo, copia su dirección y mira qué salas están abiertas, quién está en ellas y los errores que tuvieron los clientes.
 - **Hecho para el internet de casa.** Quien tiene una conexión lenta se salta imágenes en vez de quedarse atrás, un envío sigue después de un corte, y el cliente vuelve solo a la sala.
@@ -67,7 +68,7 @@ Probado en Windows 10. Los programas no están firmados, así que Windows puede 
 ## Conviene saber
 
 - Las salas solo están en la memoria. Cerrar el servidor borra las salas y los vídeos.
-- Los archivos, la voz y las pantallas pasan por el ordenador del servidor y usan su subida. Una pantalla compartida usa unos 3 Mbps por cada persona que la ve.
+- Los archivos, la voz y las pantallas pasan por el ordenador del servidor y usan su subida. Una pantalla compartida usa unos 3 Mbps por cada persona que la ve. Una cámara usa unos 0,4 Mbps.
 - Algunos programas no dejan capturar su imagen, y algunos vídeos de YouTube no se reproducen fuera de YouTube.
 - Quien tenga la dirección de tu servidor puede crear salas en él.
 - La versión 2 sustituyó al sitio web, que sigue en la [versión 1.0.1](https://github.com/adrielfig/Sasco/tree/v1.0.1). El servidor, el cliente y la app deben ser de la misma versión.
@@ -96,7 +97,7 @@ rustup target add aarch64-linux-android x86_64-linux-android
 pwsh android/build.ps1 sasco.<your account>.workers.dev
 ```
 
-Una app con una dirección dentro recibe las actualizaciones de ese servidor: deja `sasco.apk` junto a `sasco-server.exe`. La primera compilación crea la clave `android/sasco.keystore`. Guarda una copia, porque sin ella no se puede actualizar la app de quienes ya la tienen.
+Un cliente o una app con una dirección dentro recibe las actualizaciones de ese servidor: deja `sasco-client.exe` y `sasco.apk` junto a `sasco-server.exe`. La primera compilación crea la clave `android/sasco.keystore`. Guarda una copia, porque sin ella no se puede actualizar la app de quienes ya la tienen.
 
 | Dónde | Qué |
 | --- | --- |

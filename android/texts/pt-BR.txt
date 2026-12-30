@@ -1,6 +1,13 @@
 voices = Vozes
 close_voices = Fechar vozes
+output_speaker = Alto-falante
+output_earpiece = Saída do ouvido
+output_headset = Fone de ouvido
+output_bluetooth = Bluetooth
+front_camera = Câmera da frente
+back_camera = Câmera de trás
 choose_file = Escolher um vídeo deste aparelho
 
 mic_failed = Não foi possível usar o microfone. Confira se o Sasco tem permissão para usar ele.
+camera_failed = Não foi possível usar a câmera. Confira se o Sasco tem permissão para usar ela.
 video_failed = Não foi possível tocar este vídeo neste celular.

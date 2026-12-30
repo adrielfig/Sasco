@@ -6,27 +6,32 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use windows::Win32::Foundation::{HANDLE, HWND, POINT};
+use windows::Win32::Media::Audio::{eCapture, eRender};
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
 };
 use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
 use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::UI::Controls::*;
-use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyWindow, SetWindowTextW, WINDOWPLACEMENT, WM_GETFONT, WM_SETFONT,
-};
-use windows::core::HSTRING;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
+use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::{HSTRING, w};
 
+use crate::big_play;
+use crate::camera::Camera;
 use crate::connection::{self, Connection, Entry};
 use crate::controls::*;
+use crate::devices::{Device, list_cameras, list_sound};
 use crate::microphone::{self, Microphone};
 use crate::player::Player;
 use crate::settings::{self, BUILT_IN_SERVER, Settings};
 use crate::share::{self, Share};
 use crate::sound::Sound;
 use crate::texts::{t, t_with};
+use crate::update::{self, Update};
 use crate::watch::Watch;
-use crate::window::{Ui, VOLUME_STEPS};
+use crate::window::{INPUT, OUTPUT, Ui, create_camera_area};
 use crate::youtube::{self, Youtube};
 use crate::{Event, Events};
 
@@ -39,12 +44,29 @@ const MAX_LOADING: Duration = Duration::from_secs(20);
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 enum Message {
-    Welcome { id: u32, room: String, room_name: String, chat: Vec<Chat> },
-    Members { members: Vec<Member> },
-    Video { video: Option<Video> },
-    Playback { playing: bool, position: f64 },
+    Welcome {
+        id: u32,
+        room: String,
+        room_name: String,
+        chat: Vec<Chat>,
+        /// Servers before 2.1 do not have cameras.
+        #[serde(default)]
+        cameras: bool,
+    },
+    Members {
+        members: Vec<Member>,
+    },
+    Video {
+        video: Option<Video>,
+    },
+    Playback {
+        playing: bool,
+        position: f64,
+    },
     Chat(Chat),
-    Error { text: String },
+    Error {
+        text: String,
+    },
 }
 
 /// Without a name, it is an event of the room, which comes as the key of a text.
@@ -61,6 +83,8 @@ struct Member {
     id: u32,
     name: String,
     mic: bool,
+    /// The id of the images, while the camera is on.
+    camera: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -97,6 +121,20 @@ pub struct Row {
     name: String,
     pub label: HWND,
     pub volume: Option<HWND>,
+    pub camera: Option<ShownCamera>,
+}
+
+pub struct ShownCamera {
+    id: String,
+    pub area: HWND,
+    /// My own camera shows itself.
+    _watch: Option<Watch>,
+}
+
+impl Drop for ShownCamera {
+    fn drop(&mut self) {
+        let _ = unsafe { DestroyWindow(self.area) };
+    }
 }
 
 /// What the middle of the window shows.
@@ -136,6 +174,12 @@ pub struct App {
     members: Vec<Member>,
     pub rows: Vec<Row>,
     microphone: Option<Microphone>,
+    camera: Option<Camera>,
+    pub cameras_allowed: bool,
+    pub devices_open: bool,
+    /// What the choices of output, microphone and camera list, after the default one.
+    devices: [Vec<Device>; 3],
+    pub update: Option<Update>,
 
     /// The video of the room.
     video: Option<Video>,
@@ -171,6 +215,7 @@ impl App {
         set_slider(ui.volume, settings.volume * VOLUME_STEPS);
         let sound = Sound::start();
         sound.set_screen_volume(settings.volume);
+        sound.set_output(&settings.output);
         App {
             window,
             ui,
@@ -189,6 +234,11 @@ impl App {
             members: Vec::new(),
             rows: Vec::new(),
             microphone: None,
+            camera: None,
+            cameras_allowed: false,
+            devices_open: false,
+            devices: Default::default(),
+            update: None,
             video: None,
             loaded: String::new(),
             media: Media::None,
@@ -232,6 +282,7 @@ impl App {
         }
         self.show_progress();
         self.watch_mouse();
+        self.take_keys_from_youtube();
         if self.copied_at.is_some_and(|at| at.elapsed().as_secs() >= 2) {
             self.copied_at = None;
             set_text(self.ui.copy_code, t("copy_code"));
@@ -239,7 +290,21 @@ impl App {
         }
     }
 
+    /// A click in the player of YouTube, which is of another process, takes the keyboard there.
+    fn take_keys_from_youtube(&self) {
+        unsafe {
+            let in_front = GetForegroundWindow() == self.window;
+            if in_front && self.view().youtube && GetFocus().is_invalid() {
+                let _ = SetFocus(Some(self.window));
+            }
+        }
+    }
+
     fn take_event(&mut self, event: Event) {
+        if let Event::NewVersion(update) = event {
+            self.update = Some(update);
+            return self.arrange();
+        }
         // The other threads may still speak a little after the person leaves.
         if self.connection.is_none() {
             return;
@@ -282,6 +347,10 @@ impl App {
                 self.set_microphone(None);
                 self.fail_microphone(error);
             }
+            Event::CameraFailed(error) => {
+                self.set_camera(None);
+                self.fail_camera(error);
+            }
             Event::ScreenChosen(item) => {
                 self.share = Some(Share::new(item));
                 self.send(json!({ "type": "screen", "on": true }));
@@ -301,12 +370,14 @@ impl App {
                 }
                 self.arrange();
             }
+            Event::NewVersion(_) => {}
         }
     }
 
     fn take_message(&mut self, message: Message) {
         match message {
-            Message::Welcome { id, room, room_name, chat } => {
+            Message::Welcome { id, room, room_name, chat, cameras } => {
+                self.cameras_allowed = cameras;
                 self.my_id = id;
                 self.entered = true;
                 if let Some(error) = self.offline.take() {
@@ -323,6 +394,9 @@ impl App {
                 }
                 if self.microphone.is_some() {
                     self.send(json!({ "type": "mic", "on": true }));
+                }
+                if let Some(camera) = &self.camera {
+                    self.send(json!({ "type": "camera", "id": camera.id }));
                 }
                 self.show_title();
                 self.arrange();
@@ -407,6 +481,8 @@ impl App {
         self.entered = false;
         self.offline = None;
         self.microphone = None;
+        self.camera = None;
+        self.devices_open = false;
         self.share = None;
         self.media = Media::None;
         self.loaded.clear();
@@ -418,11 +494,24 @@ impl App {
         self.sound.keep_voices(&[]);
         self.show_members();
         self.show_microphone();
-        self.show_microphone_error("");
+        self.show_camera();
+        self.show_device_error("");
         set_text(self.ui.picker_error, "");
         set_text(self.ui.chat_text, "");
         set_text(self.window, "Sasco");
         self.show_entry_error("");
+    }
+
+    pub fn install_update(&mut self) {
+        let Some(update) = &self.update else { return };
+        match update.install() {
+            Ok(()) => self.order_window(SC_CLOSE),
+            // The folder may not let its files be changed. Then the person downloads it.
+            Err(_) => unsafe {
+                let page = HSTRING::from(update::LATEST);
+                ShellExecuteW(None, w!("open"), &page, None, None, SW_SHOWNORMAL);
+            },
+        }
     }
 
     pub fn copy_code(&mut self) {
@@ -460,7 +549,33 @@ impl App {
             let state = if member.mic { format!(" · {}", t("mic_is_on")) } else { String::new() };
             set_text(row.label, &(name + &state));
         }
+        self.show_cameras();
         self.arrange();
+    }
+
+    fn show_cameras(&mut self) {
+        for index in 0..self.rows.len() {
+            let row = &self.rows[index];
+            let member = self.members.iter().find(|member| member.id == row.id);
+            let camera = member.and_then(|member| member.camera.clone());
+            if row.camera.as_ref().map(|shown| &shown.id) != camera.as_ref() {
+                let shown = camera.map(|id| self.open_camera_area(id));
+                self.rows[index].camera = shown;
+            }
+        }
+    }
+
+    fn open_camera_area(&self, id: String) -> ShownCamera {
+        let area = create_camera_area(self.window);
+        let mine = self.camera.as_ref().filter(|camera| camera.id == id);
+        let watch = match mine {
+            Some(camera) => {
+                camera.show_in(area);
+                None
+            }
+            None => Some(Watch::open_camera(self.images_url(&id, "assistir"), area)),
+        };
+        ShownCamera { id, area, _watch: watch }
     }
 
     fn create_row(&self, member: &Member) -> Row {
@@ -470,22 +585,22 @@ impl App {
         let volume = (member.id != self.my_id).then(|| {
             let saved = self.settings.voices.get(&member.name).copied().unwrap_or(1.0);
             self.sound.set_voice_volume(member.id, saved);
-            let volume = slider(self.window, 0);
+            let volume = volume_slider(self.window, 0);
             set_text(volume, &t_with("voice_volume", &[("name", &member.name)]));
-            send(volume, TBM_SETRANGEMAX, 0, VOLUME_STEPS as isize);
             set_slider(volume, saved * VOLUME_STEPS);
             volume
         });
-        Row { id: member.id, name: member.name.clone(), label: name, volume }
+        Row { id: member.id, name: member.name.clone(), label: name, volume, camera: None }
     }
 
     pub fn toggle_microphone(&mut self) {
-        self.show_microphone_error("");
+        self.show_device_error("");
         if self.microphone.is_some() {
             return self.set_microphone(None);
         }
         let Some(connection) = &self.connection else { return };
-        match microphone::start(connection.voice.clone(), self.events.clone()) {
+        let (input, output) = (self.settings.input.clone(), self.settings.output.clone());
+        match microphone::start(input, output, connection.voice.clone(), self.events.clone()) {
             Ok(microphone) => self.set_microphone(Some(microphone)),
             Err(error) => self.fail_microphone(error),
         }
@@ -493,7 +608,7 @@ impl App {
 
     fn fail_microphone(&mut self, error: anyhow::Error) {
         self.report("mic_failed", error);
-        self.show_microphone_error("mic_failed");
+        self.show_device_error("mic_failed");
     }
 
     fn set_microphone(&mut self, microphone: Option<Microphone>) {
@@ -508,9 +623,97 @@ impl App {
         set_look(self.ui.microphone, if on { Look::Primary } else { Look::Normal });
     }
 
-    fn show_microphone_error(&mut self, key: &str) {
-        set_text(self.ui.microphone_error, t(key));
+    pub fn toggle_camera(&mut self) {
+        self.show_device_error("");
+        if self.camera.is_some() {
+            return self.set_camera(None);
+        }
+        let device = self.settings.camera.clone();
+        let url = |id: &str| self.images_url(id, "enviar");
+        match Camera::open(device, url, self.events.clone()) {
+            Ok(camera) => self.set_camera(Some(camera)),
+            Err(error) => self.fail_camera(error),
+        }
+    }
+
+    fn fail_camera(&mut self, error: anyhow::Error) {
+        self.report("camera_failed", error);
+        self.show_device_error("camera_failed");
+    }
+
+    fn set_camera(&mut self, camera: Option<Camera>) {
+        self.camera = camera;
+        let id = self.camera.as_ref().map(|camera| &camera.id);
+        self.send(json!({ "type": "camera", "id": id }));
+        self.show_camera();
+    }
+
+    fn show_camera(&self) {
+        let on = self.camera.is_some();
+        set_text(self.ui.camera, t(if on { "turn_camera_off" } else { "turn_camera_on" }));
+        set_look(self.ui.camera, if on { Look::Primary } else { Look::Normal });
+    }
+
+    fn show_device_error(&mut self, key: &str) {
+        set_text(self.ui.device_error, t(key));
         self.arrange();
+    }
+
+    /// Shows or hides the choices of output, microphone and camera.
+    pub fn toggle_devices(&mut self) {
+        self.devices_open = !self.devices_open;
+        if self.devices_open {
+            self.devices = [list_sound(eRender), list_sound(eCapture), list_cameras()]
+                .map(Result::unwrap_or_default);
+            let (ui, settings) = (&self.ui, &self.settings);
+            let choices = [
+                (ui.output, &settings.output),
+                (ui.input, &settings.input),
+                (ui.camera_device, &settings.camera),
+            ];
+            for ((choice, chosen), devices) in choices.into_iter().zip(&self.devices) {
+                send(choice, CB_RESETCONTENT, 0, 0);
+                let names = devices.iter().map(|device| device.name.as_str());
+                for name in [t("system_default")].into_iter().chain(names) {
+                    send(choice, CB_ADDSTRING, 0, HSTRING::from(name).as_ptr() as isize);
+                }
+                let place = devices.iter().position(|device| device.id == *chosen);
+                send(choice, CB_SETCURSEL, place.map_or(0, |place| place + 1), 0);
+            }
+        }
+        self.arrange();
+    }
+
+    /// `choice` is the control in which the person chose. What is in use changes at once.
+    pub fn choose_device(&mut self, choice: u16) {
+        let (control, devices) = match choice {
+            OUTPUT => (self.ui.output, &self.devices[0]),
+            INPUT => (self.ui.input, &self.devices[1]),
+            _ => (self.ui.camera_device, &self.devices[2]),
+        };
+        let index = send(control, CB_GETCURSEL, 0, 0) as usize;
+        let device = index.checked_sub(1).and_then(|index| devices.get(index));
+        let id = device.map_or(String::new(), |device| device.id.clone());
+        match choice {
+            OUTPUT => {
+                self.sound.set_output(&id);
+                self.settings.output = id;
+                if matches!(self.media, Media::File { .. }) {
+                    self.load_media();
+                }
+            }
+            INPUT => self.settings.input = id,
+            _ => self.settings.camera = id,
+        }
+        settings::save(&self.settings);
+
+        if choice == OUTPUT || choice == INPUT {
+            if self.microphone.take().is_some() {
+                self.toggle_microphone();
+            }
+        } else if self.camera.take().is_some() {
+            self.toggle_camera();
+        }
     }
 
     // Chat
@@ -600,14 +803,14 @@ impl App {
         let (id, volume, events) = (&video.id, self.settings.volume, self.events.clone());
 
         if screen == Some(self.my_id) {
-            let url = format!("{}/api/salas/{}/tela/{id}/enviar", self.server, self.code);
+            let url = self.images_url(id, "enviar");
             match &self.share {
                 Some(share) => share.send(url, events),
                 None => self.stop_sharing(),
             }
         } else if screen.is_some() {
-            let url = format!("{}/api/salas/{}/tela/{id}/assistir", self.server, self.code);
-            let watch = Watch::open(url, self.ui.screen_stage, self.sound.clone(), events);
+            let url = self.images_url(id, "assistir");
+            let watch = Watch::open_screen(url, self.ui.screen_stage, self.sound.clone(), events);
             set_text(self.ui.note, &t_with("connecting_screen", &[("name", &video.title)]));
             self.media = Media::Screen { _watch: watch, shown: false };
         } else if let Some(youtube) = &video.youtube {
@@ -620,7 +823,8 @@ impl App {
             }
         } else {
             let url = format!("{}/media/{id}/video.mp4", self.server);
-            match Player::open(&url, self.ui.video_stage, volume, events) {
+            let output = &self.settings.output;
+            match Player::open(&url, self.ui.video_stage, volume, output, events) {
                 Ok(player) => self.media = Media::File { player, ready: false },
                 Err(error) => {
                     self.report("video_failed", error);
@@ -628,6 +832,11 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Of a screen or a camera.
+    fn images_url(&self, id: &str, action: &str) -> String {
+        format!("{}/api/salas/{}/tela/{id}/{action}", self.server, self.code)
     }
 
     /// Shows the error in the window of the server. `problem` is a key of server/panel/i18n.js.
@@ -814,6 +1023,22 @@ impl App {
         self.send(json!({ "type": "playback", "playing": playing, "position": position }));
     }
 
+    /// Forward, or back if negative.
+    pub fn skip(&mut self, seconds: f64) {
+        let view = self.view();
+        if view.controls && !view.live {
+            self.jump_to((self.expected_time() + seconds).clamp(0.0, self.duration()));
+        }
+    }
+
+    fn jump_to(&mut self, position: f64) {
+        // Without this, a play right after it would undo the jump.
+        self.playback.position = position;
+        self.playback.at = Instant::now();
+        let playing = self.playback.playing;
+        self.send(json!({ "type": "playback", "playing": playing, "position": position }));
+    }
+
     fn show_progress(&self) {
         let view = self.view();
         if !view.controls || view.live {
@@ -840,6 +1065,7 @@ impl App {
         let playing = self.is_playing();
         set_text(self.ui.play, t(if playing { "pause" } else { "play" }));
         set_look(self.ui.play, if playing { Look::Pause } else { Look::Play });
+        big_play::set_playing(self.ui.big_play, playing);
     }
 
     /// The person is moving a slider.
@@ -849,18 +1075,16 @@ impl App {
         if slider == self.ui.seek {
             self.dragging = !released;
             if released {
-                // Without this, a play right after it would undo the jump.
-                self.playback.position = position / SEEK_STEPS;
-                self.playback.at = Instant::now();
-                self.send(json!({
-                    "type": "playback",
-                    "playing": self.playback.playing,
-                    "position": self.playback.position,
-                }));
+                self.jump_to(position / SEEK_STEPS);
             }
             return;
         }
-        let volume = position / VOLUME_STEPS;
+        // It holds on to the original volume when it passes near it.
+        let near = (position - VOLUME_STEPS).abs() < 6.0;
+        if near {
+            set_slider(slider, VOLUME_STEPS);
+        }
+        let volume = if near { 1.0 } else { position / VOLUME_STEPS };
         if slider == self.ui.volume {
             self.settings.volume = volume;
             self.sound.set_screen_volume(volume);

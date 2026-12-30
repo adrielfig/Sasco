@@ -1,6 +1,13 @@
 voices = ボイス
 close_voices = ボイスを閉じる
+output_speaker = スピーカー
+output_earpiece = 受話口
+output_headset = ヘッドセット
+output_bluetooth = Bluetooth
+front_camera = 前面カメラ
+back_camera = 背面カメラ
 choose_file = この端末の動画を選ぶ
 
 mic_failed = マイクを使えませんでした。Sasco に使用が許可されているか確認してください。
+camera_failed = カメラを使えませんでした。Sasco に使用の許可があるか確認してください。
 video_failed = この動画はこのスマートフォンで再生できませんでした。

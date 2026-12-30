@@ -1,6 +1,13 @@
 voices = Voix
 close_voices = Fermer les voix
+output_speaker = Haut-parleur
+output_earpiece = Écouteur du téléphone
+output_headset = Casque
+output_bluetooth = Bluetooth
+front_camera = Caméra avant
+back_camera = Caméra arrière
 choose_file = Choisir une vidéo de cet appareil
 
 mic_failed = Le micro n’a pas pu être utilisé. Vérifiez que Sasco a l’autorisation de l’utiliser.
+camera_failed = Impossible d’utiliser la caméra. Vérifie que Sasco a l’autorisation de l’utiliser.
 video_failed = Cette vidéo n’a pas pu être lue sur ce téléphone.

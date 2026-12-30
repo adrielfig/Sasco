@@ -40,9 +40,16 @@ stop_sharing = Arrêter le partage
 
 play = Lire
 pause = Pause
+back_10 = Reculer de 10 secondes
+forward_10 = Avancer de 10 secondes
 video_progress = Progression de la vidéo
 video_volume = Volume de la vidéo
 full_screen = Plein écran
+
+minimize = Réduire
+maximize = Agrandir
+close = Fermer
+update_to = Mettre à jour vers la version {version}
 
 chat = Chat
 close_chat = Fermer le chat
@@ -53,6 +60,13 @@ turn_mic_off = Couper le micro
 mic_is_on = micro activé
 you = {name} (vous)
 voice_volume = Volume de la voix de {name}
+turn_camera_on = Activer la caméra
+turn_camera_off = Désactiver la caméra
+devices = Son et caméra
+sound_output = Sortie du son
+microphone = Micro
+camera = Caméra
+system_default = Par défaut de Windows
 
 joined = {name} a rejoint le salon
 left = {name} a quitté le salon
@@ -63,6 +77,7 @@ screen_started = {name} partage son écran
 screen_stopped = {name} ne partage plus son écran
 
 mic_failed = Le micro n’a pas pu être utilisé. Vérifiez qu’il est branché et autorisé dans les paramètres de Windows.
+camera_failed = Impossible d’utiliser la caméra. Vérifie qu’elle est branchée et qu’aucun autre programme ne l’utilise.
 capture_failed = L’écran n’a pas pu être capturé.
 video_failed = Cette vidéo n’a pas pu être lue sur cet ordinateur.
 upload_failed = L'envoi a échoué. Réessayez.

@@ -50,7 +50,7 @@ impl Youtube {
         let mut context = WebContext::new(data);
         let page = include_str!("youtube.html")
             .replace("VIDEO_ID", id)
-            .replace("VOLUME", &(volume * 100.0).to_string());
+            .replace("VOLUME", &(volume.min(1.0) * 100.0).to_string());
         let window = Parent(window);
         let view = WebViewBuilder::new_with_web_context(&mut context)
             .with_background_color((0, 0, 0, 255))
@@ -113,7 +113,7 @@ impl Youtube {
     }
 
     pub fn set_volume(&self, volume: f64) {
-        self.order(&format!("setVolume({})", volume * 100.0));
+        self.order(&format!("setVolume({})", volume.min(1.0) * 100.0));
     }
 
     fn order(&self, order: &str) {

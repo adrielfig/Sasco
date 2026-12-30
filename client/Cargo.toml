@@ -21,6 +21,7 @@ tokio = { version = "1.55.1", features = ["macros", "net", "rt", "sync", "time"]
 tokio-tungstenite = { version = "0.30.0", features = ["native-tls"] }
 ureq = { version = "3.6.0", default-features = false, features = ["native-tls-no-default"] }
 windows-core = "0.101.0" # `implement` asks for it
+windows-numerics = "0.101.0" # the points of Direct2D
 wry = "0.57.4" # only for YouTube, whose official player is a web page
 
 [dependencies.windows]
@@ -29,6 +30,7 @@ features = [
     "Foundation",
     "Graphics_Capture",
     "Graphics_DirectX_Direct3D11",
+    "Win32_Devices_FunctionDiscovery",
     "Win32_Globalization",
     "Win32_Graphics_Direct2D_Common",
     "Win32_Graphics_Direct3D",
@@ -41,6 +43,7 @@ features = [
     "Win32_Media_MediaFoundation",
     "Win32_Media_Multimedia",
     "Win32_Security",
+    "Win32_Storage_FileSystem",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_DataExchange",
     "Win32_System_LibraryLoader",

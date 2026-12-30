@@ -3,6 +3,10 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+/// Whoever builds the client for friends can leave the address of the server in it. Then the client
+/// does not ask for it.
+pub const BUILT_IN_SERVER: Option<&str> = option_env!("SASCO_SERVER");
+
 /// What the client remembers between one use and the next.
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
@@ -19,8 +23,7 @@ impl Default for Settings {
     fn default() -> Settings {
         Settings {
             name: String::new(),
-            // Whoever builds the client for friends can leave the address of the server in it.
-            server: option_env!("SASCO_SERVER").unwrap_or_default().to_string(),
+            server: String::new(),
             language: String::new(),
             volume: 1.0,
             voices: BTreeMap::new(),

@@ -14,7 +14,7 @@ guest = Guest
 connecting = Connecting…
 missing_code = The code has 10 letters and numbers, like K7QPM-3XWRA.
 missing_server = Type the address of the server.
-server_unreachable = The server did not answer. Check the address and if Sasco is on.
+server_unreachable = The server did not answer. Check if Sasco is on there.
 room_not_found = There is no room with this code.
 offline = No connection to the room. Trying again…
 

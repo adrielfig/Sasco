@@ -14,7 +14,7 @@ guest = 访客
 connecting = 正在连接…
 missing_code = 代码由 10 个字母和数字组成，例如 K7QPM-3XWRA。
 missing_server = 请输入服务器地址。
-server_unreachable = 服务器没有响应。请检查地址以及 Sasco 是否已开启。
+server_unreachable = 服务器没有响应。请检查服务器上的 Sasco 是否已开启。
 room_not_found = 没有使用此代码的房间。
 offline = 与房间的连接已断开，正在重试…
 

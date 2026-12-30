@@ -21,7 +21,7 @@ use crate::connection::{self, Connection, Entry};
 use crate::controls::*;
 use crate::microphone::{self, Microphone};
 use crate::player::Player;
-use crate::settings::{self, Settings};
+use crate::settings::{self, BUILT_IN_SERVER, Settings};
 use crate::share::{self, Share};
 use crate::sound::Sound;
 use crate::texts::{t, t_with};
@@ -163,7 +163,7 @@ impl App {
         queue: Receiver<Event>,
     ) -> App {
         set_text(ui.name, &settings.name);
-        set_text(ui.server, &settings.server);
+        set_text(ui.server, BUILT_IN_SERVER.unwrap_or(&settings.server));
         set_slider(ui.volume, settings.volume * VOLUME_STEPS);
         let sound = Sound::start();
         sound.set_screen_volume(settings.volume);

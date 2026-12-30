@@ -14,7 +14,7 @@ guest = 손님
 connecting = 연결 중…
 missing_code = 코드는 K7QPM-3XWRA처럼 영문자와 숫자 10자입니다.
 missing_server = 서버 주소를 입력하세요.
-server_unreachable = 서버가 응답하지 않습니다. 주소와 Sasco가 켜져 있는지 확인하세요.
+server_unreachable = 서버가 응답하지 않습니다. 서버에서 Sasco가 켜져 있는지 확인하세요.
 room_not_found = 이 코드의 방이 없습니다.
 offline = 방과 연결이 끊겼습니다. 다시 시도하는 중…
 

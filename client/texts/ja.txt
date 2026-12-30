@@ -14,7 +14,7 @@ guest = ゲスト
 connecting = 接続中…
 missing_code = コードは K7QPM-3XWRA のような 10 文字の英数字です。
 missing_server = サーバーのアドレスを入力してください。
-server_unreachable = サーバーが応答しません。アドレスと、Sasco がオンかどうかを確認してください。
+server_unreachable = サーバーが応答しません。サーバー側で Sasco がオンか確認してください。
 room_not_found = このコードのルームはありません。
 offline = 部屋に接続できません。再試行しています…
 

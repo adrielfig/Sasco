@@ -14,7 +14,7 @@ guest = Visitante
 connecting = Conectando…
 missing_code = O código tem 10 letras e números, como K7QPM-3XWRA.
 missing_server = Digite o endereço do servidor.
-server_unreachable = O servidor não respondeu. Confira o endereço e se o Sasco está ligado.
+server_unreachable = O servidor não respondeu. Veja se o Sasco está ligado lá.
 room_not_found = Não existe uma sala com este código.
 offline = Sem conexão com a sala. Tentando de novo…
 

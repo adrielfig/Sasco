@@ -23,8 +23,9 @@ use windows::core::{HSTRING, PCWSTR, w};
 
 use crate::controls::*;
 use crate::room::App;
+use crate::settings::{self, BUILT_IN_SERVER};
 use crate::texts::{self, t};
-use crate::{Events, WM_EVENT, settings};
+use crate::{Events, WM_EVENT};
 
 // Ids of the controls
 const LANGUAGE: u16 = 100;
@@ -615,12 +616,14 @@ impl App {
             ui.room_name_label,
             ui.room_name,
             ui.create,
-            ui.server_label,
-            ui.server,
             ui.entry_error,
         ];
         for control in all {
             show(control, visible);
+        }
+        let asks_server = BUILT_IN_SERVER.is_none();
+        for control in [ui.server_label, ui.server] {
+            show(control, visible && asks_server);
         }
         if !visible {
             return;
@@ -631,7 +634,8 @@ impl App {
         let x = (width - column) / 2;
         let error = text_height(ui.entry_error, column);
         let intro = text_height(ui.entry_text, column);
-        let mut y = ((height - s(470) - error - intro) / 2).max(s(8));
+        let mut y =
+            ((height - s(if asks_server { 470 } else { 394 }) - error - intro) / 2).max(s(8));
         place(ui.title, x - s(3), y, column, s(66));
         y += s(70);
         place(ui.entry_text, x, y, column, intro);
@@ -652,7 +656,9 @@ impl App {
         y = field(ui.name_label, ui.name, None, y);
         y = field(ui.code_label, ui.code, Some(ui.enter), y);
         y = field(ui.room_name_label, ui.room_name, Some(ui.create), y);
-        y = field(ui.server_label, ui.server, None, y);
+        if asks_server {
+            y = field(ui.server_label, ui.server, None, y);
+        }
         place(ui.entry_error, x, y, column, error);
         for button in [ui.enter, ui.create] {
             let _ = unsafe {

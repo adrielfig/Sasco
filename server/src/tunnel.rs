@@ -3,9 +3,11 @@
 
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
+use tokio::time::sleep;
 
 use crate::{NO_CONSOLE, PORT, Power, Status};
 
@@ -57,6 +59,7 @@ async fn point_fixed_address(status: Arc<Mutex<Status>>, address: String) {
     let fixed = text
         .split_whitespace()
         .find(|word| word.starts_with("https://") && word.ends_with(".workers.dev"));
+    wait_until_open(fixed.unwrap_or(&address)).await;
 
     let mut status = status.lock().unwrap();
     status.power = Power::On;
@@ -65,6 +68,24 @@ async fn point_fixed_address(status: Arc<Mutex<Status>>, address: String) {
         status.problems.push("no_fixed_address");
     }
     status.address = fixed.unwrap_or(&address).to_string();
+}
+
+/// Cloudflare may take several minutes to make a new address work.
+async fn wait_until_open(address: &str) {
+    loop {
+        let answer = Command::new("curl")
+            .args(["--silent", "--max-time", "10", "--output", "NUL"])
+            .args(["--write-out", "%{http_code}", &format!("{address}/ws")])
+            .creation_flags(NO_CONSOLE)
+            .kill_on_drop(true)
+            .output()
+            .await;
+        match answer {
+            // Only the server itself refuses /ws like this, for not being a WebSocket.
+            Ok(answer) if answer.stdout != b"400" => sleep(Duration::from_secs(5)).await,
+            _ => return,
+        }
+    }
 }
 
 /// Opens a console, because wrangler asks things there the first time.

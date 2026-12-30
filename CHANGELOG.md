@@ -5,6 +5,7 @@
 - A client for Windows, written in Rust with Win32, takes the place of the website and of the Android app.
 - Rooms open with a code, like `K7QPM-3XWRA`, instead of a link. A code that does not exist gives a warning instead of opening an empty room.
 - Sasco is now two programs: `sasco-server.exe` and `sasco-client.exe`.
+- The server only says that it is on when its address already works, because Cloudflare may take several minutes to open it.
 - The client notices when the connection stops without closing, and enters the room again.
 
 ## 1.0.1

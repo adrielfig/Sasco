@@ -41,7 +41,7 @@ Sasco 有两个程序。**服务器**在一个人的电脑上运行，负责保�
 ### 客户端
 
 1. 从[最新版本](https://github.com/adrielfig/Sasco/releases/latest)下载 `sasco-client.exe` 并打开，无需安装。
-2. 输入你的名字和服务器地址，客户端会记住它们。
+2. 输入你的名字。发布版的客户端已经知道作者的服务器。
 3. 输入房间代码进入，或者创建房间并发送代码。
 
 ### Android
@@ -57,7 +57,7 @@ winget install Gyan.FFmpeg Cloudflare.cloudflared OpenJS.NodeJS.LTS
 ```
 
 1. 从[最新版本](https://github.com/adrielfig/Sasco/releases/latest)下载 `sasco-server.zip`，解压后打开 `sasco-server.exe`。
-2. 点击**开启**，把出现的地址发给朋友。
+2. 点击**开启**。朋友需要[为显示的地址制作的客户端](#从源代码构建)。
 3. 想要始终使用同一个地址，请点击**设置固定地址**并登录 [Cloudflare](https://dash.cloudflare.com/sign-up)。账户是免费的。
 
 FFmpeg 处理视频文件，cloudflared 打开地址，Node.js 只用于固定地址。
@@ -82,7 +82,7 @@ cd Sasco
 cargo build --release
 ```
 
-想给朋友一个已经知道你服务器的客户端，可以把地址写进去：
+发布版的客户端和应用只能进入作者的服务器。想给朋友一个进入你服务器的客户端，可以把地址写进去：
 
 ```powershell
 $env:SASCO_SERVER = "sasco.<your account>.workers.dev"

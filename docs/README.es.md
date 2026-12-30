@@ -41,7 +41,7 @@ Sasco tiene dos programas. El **servidor** funciona en el ordenador de una perso
 ### Cliente
 
 1. Descarga `sasco-client.exe` de la [última versión](https://github.com/adrielfig/Sasco/releases/latest) y ábrelo. No hay que instalar nada.
-2. Escribe tu nombre y la dirección del servidor, que el cliente recuerda.
+2. Escribe tu nombre. El cliente de las versiones publicadas ya conoce el servidor del autor.
 3. Escribe el código de una sala para entrar, o crea una y envía su código.
 
 ### Android
@@ -57,7 +57,7 @@ winget install Gyan.FFmpeg Cloudflare.cloudflared OpenJS.NodeJS.LTS
 ```
 
 1. Descarga `sasco-server.zip` de la [última versión](https://github.com/adrielfig/Sasco/releases/latest), extráelo y abre `sasco-server.exe`.
-2. Haz clic en **Encender** y envía a tus amigos la dirección que aparece.
+2. Haz clic en **Encender**. Tus amigos necesitan [un cliente hecho para la dirección](#compilar) que aparece.
 3. Para tener siempre la misma dirección, haz clic en **Configurar la dirección fija** y entra en [Cloudflare](https://dash.cloudflare.com/sign-up). La cuenta es gratuita.
 
 FFmpeg prepara los vídeos, cloudflared abre la dirección y Node.js solo sirve para la dirección fija.
@@ -82,7 +82,7 @@ cd Sasco
 cargo build --release
 ```
 
-Para dar a tus amigos un cliente que ya conozca tu servidor, deja la dirección en él:
+El cliente y la app de las versiones publicadas solo entran en el servidor del autor. Para dar a tus amigos un cliente que entre en el tuyo, deja la dirección en él:
 
 ```powershell
 $env:SASCO_SERVER = "sasco.<your account>.workers.dev"

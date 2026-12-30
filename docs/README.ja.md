@@ -41,7 +41,7 @@ Sasco には 2 つのプログラムがあります。**サーバー**は 1 人�
 ### クライアント
 
 1. [最新リリース](https://github.com/adrielfig/Sasco/releases/latest)から `sasco-client.exe` をダウンロードして開きます。インストールは不要です。
-2. 名前とサーバーのアドレスを入力します。クライアントが覚えます。
+2. 名前を入力します。リリースのクライアントには、作者のサーバーが最初から入っています。
 3. ルームのコードを入力して入るか、ルームを作ってコードを送ります。
 
 ### Android
@@ -57,7 +57,7 @@ winget install Gyan.FFmpeg Cloudflare.cloudflared OpenJS.NodeJS.LTS
 ```
 
 1. [最新リリース](https://github.com/adrielfig/Sasco/releases/latest)から `sasco-server.zip` をダウンロードし、展開して `sasco-server.exe` を開きます。
-2. **オンにする**を押し、表示されたアドレスを友だちに送ります。
+2. **オンにする**を押します。友だちには、表示された[アドレスを入れたクライアント](#ソースからビルド)が必要です。
 3. いつも同じアドレスにするには、**固定アドレスを設定**を押して [Cloudflare](https://dash.cloudflare.com/sign-up) にログインします。アカウントは無料です。
 
 FFmpeg は動画の準備、cloudflared はアドレスの公開、Node.js は固定アドレスだけに使います。
@@ -82,7 +82,7 @@ cd Sasco
 cargo build --release
 ```
 
-サーバーのアドレスを入れたクライアントを友だちに渡すには、次のようにします。
+リリースのクライアントとアプリは、作者のサーバーにだけ入れます。自分のサーバーに入るクライアントを友だちに渡すには、次のようにアドレスを入れます。
 
 ```powershell
 $env:SASCO_SERVER = "sasco.<your account>.workers.dev"

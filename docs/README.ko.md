@@ -41,7 +41,7 @@ Sasco에는 프로그램이 두 개 있습니다. **서버**는 한 사람의 �
 ### 클라이언트
 
 1. [최신 릴리스](https://github.com/adrielfig/Sasco/releases/latest)에서 `sasco-client.exe`를 내려받아 여세요. 설치할 것은 없습니다.
-2. 이름과 서버 주소를 입력하세요. 클라이언트가 기억합니다.
+2. 이름을 입력하세요. 릴리스의 클라이언트는 이미 제작자의 서버를 알고 있습니다.
 3. 방 코드를 입력해 들어가거나, 방을 만들고 코드를 보내세요.
 
 ### Android
@@ -57,7 +57,7 @@ winget install Gyan.FFmpeg Cloudflare.cloudflared OpenJS.NodeJS.LTS
 ```
 
 1. [최신 릴리스](https://github.com/adrielfig/Sasco/releases/latest)에서 `sasco-server.zip`을 내려받아 압축을 풀고 `sasco-server.exe`를 여세요.
-2. **켜기**를 누르고 나타나는 주소를 친구들에게 보내세요.
+2. **켜기**를 누르세요. 친구들에게는 나타나는 [주소가 들어 있는 클라이언트](#소스에서-빌드)가 필요합니다.
 3. 항상 같은 주소를 쓰려면 **고정 주소 설정**을 누르고 [Cloudflare](https://dash.cloudflare.com/sign-up)에 로그인하세요. 계정은 무료입니다.
 
 FFmpeg는 동영상을 준비하고, cloudflared는 주소를 열며, Node.js는 고정 주소에만 쓰입니다.
@@ -82,7 +82,7 @@ cd Sasco
 cargo build --release
 ```
 
-내 서버를 이미 아는 클라이언트를 친구들에게 주려면 주소를 넣어 두세요.
+릴리스의 클라이언트와 앱은 제작자의 서버에만 들어갑니다. 내 서버에 들어가는 클라이언트를 친구들에게 주려면 주소를 넣어 두세요.
 
 ```powershell
 $env:SASCO_SERVER = "sasco.<your account>.workers.dev"

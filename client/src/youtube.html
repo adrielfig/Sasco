@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>
+  html, body, iframe { width: 100%; height: 100%; margin: 0; border: 0; display: block; background: #000; overflow: hidden; }
+</style>
+<div id="player"></div>
+<script>
+  // VIDEO_ID and VOLUME are filled in by youtube.rs, which gives the orders and receives what `tell` sends.
+  const ERRORS = {
+    2: 'youtube_broken_link', 100: 'youtube_unavailable', 101: 'youtube_unavailable', 150: 'youtube_unavailable',
+  };
+  let player;
+  let ready = false;
+  let orderedAt = 0;
+
+  function tell(extra) {
+    const state = ready ? player.getPlayerState() : 3;
+    window.ipc.postMessage(JSON.stringify({
+      id: 'VIDEO_ID',
+      title: (ready && player.getVideoData().title) || '',
+      duration: (ready && player.getDuration()) || 0,
+      time: (ready && player.getCurrentTime()) || 0,
+      playing: state === 1,
+      loading: state === 3,
+      by_user: false,
+      ready,
+      error: null,
+      ...extra,
+    }));
+  }
+
+  function order(give) {
+    if (!ready) return;
+    orderedAt = performance.now();
+    give(player);
+  }
+
+  function onYouTubeIframeAPIReady() {
+    player = new YT.Player('player', {
+      width: '100%',
+      height: '100%',
+      videoId: 'VIDEO_ID',
+      playerVars: { controls: 0, disablekb: 1, fs: 0, rel: 0, origin: location.origin },
+      events: {
+        onReady: () => {
+          ready = true;
+          order((player) => player.setVolume(VOLUME));
+          tell();
+          setInterval(tell, 250);
+        },
+        onError: ({ data }) => tell({ error: ERRORS[data] ?? 'youtube_failed' }),
+        // Only a click inside the player changes the state without an order.
+        onStateChange: () => tell({ by_user: performance.now() - orderedAt > 1500 }),
+      },
+    });
+  }
+</script>
+<script src="https://www.youtube.com/iframe_api" onerror="tell({ error: 'youtube_blocked' })"></script>

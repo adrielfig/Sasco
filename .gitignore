@@ -2,9 +2,5 @@ target/
 media/
 .wrangler/
 
-# Made by android/build.ps1, with the address of your website
-public/sasco.apk
-public/.well-known/
-
-# The key that signs the app. Keep a copy of it somewhere safe.
+# The key that signs the old Android app. Keep a copy of it somewhere safe.
 *.keystore

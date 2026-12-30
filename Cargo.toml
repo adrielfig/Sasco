@@ -1,25 +1,11 @@
-[package]
-name = "sasco"
-version = "1.0.1"
+[workspace]
+resolver = "3"
+members = ["client", "server"]
+
+[workspace.package]
+version = "2.0.0"
 edition = "2024"
 rust-version = "1.89"
-description = "Rooms to watch videos together, with voice, chat and screen sharing."
 license = "MIT"
 repository = "https://github.com/adrielfig/Sasco"
 publish = false
-
-[dependencies]
-anyhow = "1.0.105"
-axum = { version = "0.8.9", features = ["ws"] }
-futures-util = "0.3.34"
-serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
-tao = "0.37.3"
-tokio = { version = "1.55.1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
-tokio-util = "0.7.20"
-tower-http = { version = "0.7.1", features = ["fs", "set-header"] }
-uuid = { version = "1.30.0", features = ["v4"] }
-wry = "0.57.4"
-
-[build-dependencies]
-winresource = "0.1.34"

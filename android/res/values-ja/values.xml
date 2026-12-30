@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="sharing">画面を共有しています</string>
-    <string name="new_version">Sasco %s が利用できます。</string>
-    <string name="update">更新</string>
-    <string name="later">あとで</string>
-</resources>

@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="sharing">화면을 공유하고 있습니다</string>
-    <string name="new_version">Sasco %s 버전이 나왔습니다.</string>
-    <string name="update">업데이트</string>
-    <string name="later">나중에</string>
-</resources>

@@ -4,11 +4,11 @@
 
 # Sasco
 
-Mira vídeos junto con amigos que están lejos, en una sala que se abre con un enlace.
+Mira vídeos junto con amigos que están lejos, en una sala que se abre con un código.
 
 [![Release](https://img.shields.io/github/v/release/adrielfig/Sasco?color=ffcf8f)](https://github.com/adrielfig/Sasco/releases/latest)
-![Windows](https://img.shields.io/badge/server-Windows%20x64-3b6ea8)
-![Android](https://img.shields.io/badge/app-Android%2010%2B-d8443a)
+![Windows](https://img.shields.io/badge/Windows%2010%2B-x64-3b6ea8)
+![Rust](https://img.shields.io/badge/client-Rust%20%2B%20Win32-d8443a)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4c9a6a)](../LICENSE)
 
 <a href="../README.md">English</a> · <a href="README.de.md">Deutsch</a> · <b>Español</b> · <a href="README.fr.md">Français</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a>
@@ -19,74 +19,80 @@ Mira vídeos junto con amigos que están lejos, en una sala que se abre con un e
 
 </div>
 
+Sasco tiene dos programas. El **servidor** funciona en el ordenador de una persona y guarda las salas. El **cliente** es lo que todos abren para entrar en ellas.
+
 ## Funciones
 
-- **Salas por enlace.** Abre una sala, envía el enlace y quien lo tenga puede entrar. No hay cuentas. Una sala vacía durante 10 minutos se borra, junto con su vídeo.
-- **Todos en el mismo punto.** Cualquiera puede reproducir, pausar y saltar, y ocurre para toda la sala. Las diferencias pequeñas desaparecen con un ligero cambio de velocidad, sin saltos en la imagen.
-- **Tus archivos o YouTube.** Envía un vídeo de hasta 10 GB, y Sasco convierte solo lo que los navegadores no pueden reproducir. Los enlaces de YouTube se ven en el reproductor oficial.
-- **Comparte tu pantalla.** Con imagen y sonido, desde Chrome o Edge en un ordenador, o desde la aplicación en Android.
-- **Voz y chat.** Hablad mientras miráis, con un volumen distinto para cada persona. En pantalla completa, las personas y el chat quedan encima del vídeo.
-- **Una aplicación para Android.** Los móviles no dejan que los sitios web capturen la pantalla, así que el sitio ofrece su propia aplicación. La captura, la codificación y el envío están escritos en Rust.
-- **Una ventana para el servidor.** Enciéndelo y apágalo, copia el enlace y mira qué salas están abiertas y quién está en ellas.
-- **Pensado para el internet de casa.** Quien tiene una conexión lenta se salta imágenes en vez de quedarse atrás, y un envío continúa después de un corte de internet.
-- **Un enlace fijo, sin dominio.** Funciona en tu ordenador, con una cuenta gratuita de Cloudflare, sin abrir puertos en el router.
-- **8 idiomas.** Inglés, alemán, español, francés, portugués, chino, japonés y coreano. El sitio y la aplicación siguen el idioma del dispositivo, o el que elijas, y en una misma sala cada persona lee en el suyo.
+- **Salas por código.** Crea una sala y envía su código, como `K7QPM-3XWRA`. Quien lo tenga puede entrar. No hay cuentas. Una sala vacía durante 10 minutos se borra, junto con su vídeo.
+- **Todos en el mismo punto.** Cualquiera puede reproducir, pausar y saltar, y vale para toda la sala. Las diferencias pequeñas desaparecen con un ligero cambio de velocidad, sin saltos en la imagen.
+- **Tus archivos o YouTube.** Envía un vídeo de hasta 10 GB, y Sasco convierte solo lo que Windows quizá no reproduzca. Los enlaces de YouTube se ven en el reproductor oficial.
+- **Comparte tu pantalla.** La pantalla entera o una ventana, con imagen y sonido.
+- **Voz y chat.** Habla mientras miras, sin eco y con un volumen para cada persona.
+- **Un cliente nativo.** Escrito en Rust con los controles, el reproductor y los códecs que Windows ya tiene. Solo hay un WebView mientras la sala ve YouTube, porque su reproductor oficial es una página web.
+- **Una ventana para el servidor.** Enciéndelo y apágalo, copia su dirección y mira qué salas están abiertas y quién está en ellas.
+- **Hecho para el internet de casa.** Quien tiene una conexión lenta se salta imágenes en vez de quedarse atrás, un envío sigue después de un corte, y el cliente vuelve solo a la sala.
+- **Una dirección fija, sin dominio.** El servidor funciona en tu ordenador, detrás de una cuenta gratuita de Cloudflare, sin abrir puertos en el router.
+- **8 idiomas.** Inglés, alemán, español, francés, portugués, chino, japonés y coreano. Cada persona de la sala lee en el suyo.
 
 ## Primeros pasos
 
-Necesitas un PC con Windows de 64 bits. Instala los programas que usa Sasco:
+### Cliente
+
+1. Descarga `sasco-client.exe` de la [última versión](https://github.com/adrielfig/Sasco/releases/latest) y ábrelo. No hay que instalar nada.
+2. Escribe tu nombre y la dirección del servidor, que el cliente recuerda.
+3. Escribe el código de una sala para entrar, o crea una y envía su código.
+
+### Servidor
+
+Solo lo necesita una persona, en un PC con Windows de 64 bits. Instala los programas que usa:
 
 ```powershell
 winget install Gyan.FFmpeg Cloudflare.cloudflared OpenJS.NodeJS.LTS
 ```
 
-1. Descarga `Sasco.zip` de la [última versión](https://github.com/adrielfig/Sasco/releases/latest), extráelo y abre `sasco.exe`.
-2. Haz clic en **Encender** y luego en **Abrir**. Crea una sala y envía su enlace.
-3. Para tener siempre el mismo enlace, haz clic en **Configurar el enlace fijo** e inicia sesión en [Cloudflare](https://dash.cloudflare.com/sign-up). La cuenta es gratuita.
+1. Descarga `sasco-server.zip` de la [última versión](https://github.com/adrielfig/Sasco/releases/latest), extráelo y abre `sasco-server.exe`.
+2. Haz clic en **Encender** y envía a tus amigos la dirección que aparece.
+3. Para tener siempre la misma dirección, haz clic en **Configurar la dirección fija** y entra en [Cloudflare](https://dash.cloudflare.com/sign-up). La cuenta es gratuita.
 
-FFmpeg reproduce los archivos de vídeo, cloudflared abre el enlace y Node.js es solo para el enlace fijo. Probado en Windows 10. El programa no está firmado, así que Windows puede mostrar un aviso la primera vez.
+FFmpeg prepara los vídeos, cloudflared abre la dirección y Node.js solo sirve para la dirección fija.
 
-## Aplicación para Android
-
-Funciona en móviles de 64 bits con Android 10 o posterior. Para compilarla, instala [Android Studio](https://developer.android.com/studio) con el NDK e indica la dirección de tu sitio:
-
-```powershell
-rustup target add aarch64-linux-android x86_64-linux-android
-pwsh android/build.ps1 sasco.<tu cuenta>.workers.dev
-```
-
-Después, el sitio ofrece la aplicación a quien entra desde un móvil Android. La primera compilación crea la clave `android/sasco.keystore`: guarda una copia, porque sin ella no podrás actualizar la aplicación de quienes ya la tienen.
-
-La aplicación busca versiones nuevas en GitHub y ofrece actualizarse. El archivo nuevo sale de tu sitio web, así que vuelve a generar la aplicación después de cada versión.
+Probado en Windows 10. Los programas no están firmados, así que Windows puede mostrar un aviso la primera vez.
 
 ## Conviene saber
 
-- Las salas se guardan solo en la memoria. Cerrar el servidor borra las salas y los vídeos.
-- Los archivos, la voz y las pantallas compartidas pasan por tu ordenador y usan su velocidad de subida. Una pantalla compartida consume unos 3 Mbps por cada persona que mira.
-- Algunas aplicaciones no dejan capturar su imagen o su sonido, y algunos vídeos de YouTube no se reproducen fuera de YouTube.
-- Quien tenga el enlace de una sala puede entrar en ella, y quien tenga la dirección de tu sitio puede abrir una sala.
+- Las salas solo están en la memoria. Cerrar el servidor borra las salas y los vídeos.
+- Los archivos, la voz y las pantallas pasan por el ordenador del servidor y usan su subida. Una pantalla compartida usa unos 3 Mbps por cada persona que la ve.
+- Algunos programas no dejan capturar su imagen, y algunos vídeos de YouTube no se reproducen fuera de YouTube.
+- Quien tenga la dirección de tu servidor puede crear salas en él.
+- La versión 2 sustituyó al sitio web y a la app de Android, que siguen en la [versión 1.0.1](https://github.com/adrielfig/Sasco/tree/v1.0.1). El cliente y el servidor deben ser de la misma versión.
 
-## Compilar desde el código
+## Compilar
 
 Necesitas [Rust](https://rustup.rs) 1.89 o posterior y las herramientas de C++ de Visual Studio.
 
 ```powershell
 git clone https://github.com/adrielfig/Sasco.git
 cd Sasco
-cargo run --release
+cargo build --release
+```
+
+Para dar a tus amigos un cliente que ya conozca tu servidor, deja la dirección en él:
+
+```powershell
+$env:SASCO_SERVER = "sasco.<your account>.workers.dev"
+cargo build --release -p sasco-client
 ```
 
 | Dónde | Qué |
 | --- | --- |
-| [`src/`](../src) | El servidor: salas, envíos, voz y pantallas |
-| [`public/`](../public) | El sitio, sin frameworks ni paso de compilación |
-| [`android/src/`](../android/src) | Captura, codificación y envío de la pantalla del móvil, en Rust |
-| [`android/java/`](../android/java) | La ventana y el servicio que Android exige en Java |
-| [`link/`](../link) | El enlace fijo, que funciona en Cloudflare |
-| [`panel/`](../panel) | La ventana del servidor |
+| [`client/src/`](../client/src) | El cliente: ventana, reproductor, voz y pantallas compartidas |
+| [`client/texts/`](../client/texts) | Lo que dice el cliente, en cada idioma |
+| [`server/src/`](../server/src) | El servidor: salas, envíos, voz y pantallas |
+| [`server/panel/`](../server/panel) | La ventana del servidor |
+| [`link/`](../link) | La dirección fija, que funciona en Cloudflare |
 
-Para añadir un idioma, escribe su bloque en [`public/i18n.js`](../public/i18n.js).
+Para añadir un idioma, escribe su archivo en [`client/texts/`](../client/texts), su línea en [`client/src/texts.rs`](../client/src/texts.rs) y su bloque en [`server/panel/i18n.js`](../server/panel/i18n.js).
 
 ## Licencia
 
-[MIT](../LICENSE): úsalo, modifícalo, compártelo y véndelo libremente, conservando el aviso de derechos de autor.
+[MIT](../LICENSE): úsalo, cámbialo, compártelo y véndelo libremente, conservando el aviso de copyright.

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Sasco Server</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/panel.js"></script>
+</head>
+<body>
+  <header>
+    <img src="/icon.svg" width="44" height="44" alt="">
+    <strong>Sasco</strong>
+    <select id="language" data-label="language"></select>
+  </header>
+
+  <p id="state" role="status"></p>
+  <button id="power"></button>
+
+  <section id="address-box" hidden>
+    <p id="address"></p>
+    <button id="copy" data-text="copy_address"></button>
+  </section>
+
+  <ul id="problems"></ul>
+  <button id="set-up-address" data-text="set_up_address" hidden></button>
+
+  <section id="rooms"></section>
+  <footer data-text="closing_turns_off"></footer>
+</body>
+</html>

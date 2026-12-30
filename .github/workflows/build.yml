@@ -10,37 +10,27 @@ permissions:
   contents: read
 
 jobs:
-  server:
+  windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal --component rustfmt
       - run: cargo fmt --check
       - run: cargo build --locked --release
-      - name: Check that the window opens
+      - name: Check that the windows open
         run: |
-          $sasco = Start-Process target/release/sasco.exe -PassThru
-          Start-Sleep 10
-          $sasco.Refresh()
-          if ($sasco.HasExited -or $sasco.MainWindowTitle -ne 'Sasco') { throw 'The window did not open' }
-          Stop-Process $sasco
+          foreach ($name in 'sasco-server', 'sasco-client') {
+              $program = Start-Process target/release/$name.exe -PassThru
+              Start-Sleep 10
+              $program.Refresh()
+              if ($program.HasExited -or !$program.MainWindowTitle.StartsWith('Sasco')) { throw "$name did not open" }
+              Stop-Process $program
+          }
       - run: |
           New-Item -ItemType Directory Sasco | Out-Null
-          Copy-Item target/release/sasco.exe, public, link, LICENSE Sasco -Recurse
+          Copy-Item target/release/sasco-server.exe, target/release/sasco-client.exe, link, LICENSE Sasco -Recurse
       - uses: actions/upload-artifact@v4
         with:
           name: Sasco
           path: Sasco
-
-  android:
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup toolchain install stable --profile minimal --component rustfmt --target aarch64-linux-android,x86_64-linux-android
-      - run: cargo fmt --check
-        working-directory: android
-      - run: |
-          $env:JAVA_HOME = $env:JAVA_HOME_21_X64
-          ./android/build.ps1 sasco.example.com

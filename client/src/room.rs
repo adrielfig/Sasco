@@ -1,0 +1,910 @@
+//! What happens in the room: people, chat, voice and the video, which everyone watches together.
+
+use std::sync::mpsc::Receiver;
+use std::time::Instant;
+
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+use windows::Win32::Foundation::{HANDLE, HWND, POINT};
+use windows::Win32::System::DataExchange::{
+    CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+};
+use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
+use windows::Win32::System::Ole::CF_UNICODETEXT;
+use windows::Win32::UI::Controls::*;
+use windows::Win32::UI::WindowsAndMessaging::{
+    DestroyWindow, SetWindowTextW, WINDOWPLACEMENT, WM_GETFONT, WM_SETFONT,
+};
+use windows::core::HSTRING;
+
+use crate::connection::{self, Connection, Entry};
+use crate::controls::*;
+use crate::microphone::{self, Microphone};
+use crate::player::Player;
+use crate::settings::{self, Settings};
+use crate::share::{self, Share};
+use crate::sound::Sound;
+use crate::texts::{t, t_with};
+use crate::watch::Watch;
+use crate::window::{Ui, VOLUME_STEPS};
+use crate::youtube::{self, Youtube};
+use crate::{Event, Events};
+
+/// The slider of the video moves in steps of a tenth of a second.
+const SEEK_STEPS: f64 = 10.0;
+const TICKS_PER_SECOND: u32 = 5;
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+enum Message {
+    Welcome { id: u32, room: String, room_name: String, chat: Vec<Chat> },
+    Members { members: Vec<Member> },
+    Video { video: Option<Video> },
+    Playback { playing: bool, position: f64 },
+    Chat(Chat),
+    Error { text: String },
+}
+
+/// Without a name, it is an event of the room, which comes as the key of a text.
+#[derive(Deserialize)]
+struct Chat {
+    name: Option<String>,
+    text: String,
+    #[serde(default)]
+    values: Map<String, Value>,
+}
+
+#[derive(Deserialize)]
+struct Member {
+    id: u32,
+    name: String,
+    mic: bool,
+}
+
+#[derive(Deserialize)]
+struct Video {
+    id: String,
+    title: String,
+    status: String,
+    step: String,
+    progress: u8,
+    duration: Option<f64>,
+    youtube: Option<String>,
+    /// Who is sharing the screen.
+    screen: Option<u32>,
+    error: Option<String>,
+}
+
+struct Playback {
+    playing: bool,
+    position: f64,
+    at: Instant,
+}
+
+enum Media {
+    None,
+    File { player: Player, ready: bool },
+    Youtube(Youtube),
+    Screen { _watch: Watch, shown: bool },
+}
+
+/// A person in the list. Each row is kept while the person is in the room, so that a volume being
+/// dragged is not let go.
+pub struct Row {
+    id: u32,
+    name: String,
+    pub label: HWND,
+    pub volume: Option<HWND>,
+}
+
+/// What the middle of the window shows.
+#[derive(Default)]
+pub struct View {
+    pub picker: bool,
+    pub can_go_back: bool,
+    pub can_change: bool,
+    pub progress: bool,
+    pub sharing: bool,
+    pub video: bool,
+    pub youtube: bool,
+    pub screen: bool,
+    pub note: bool,
+    pub controls: bool,
+    /// A screen has no progress to show.
+    pub live: bool,
+}
+
+pub struct App {
+    pub window: HWND,
+    pub ui: Ui,
+    pub settings: Settings,
+    events: Events,
+    queue: Receiver<Event>,
+    sound: Sound,
+    ticks: u32,
+    copied_at: Option<Instant>,
+
+    connection: Option<Connection>,
+    server: String,
+    code: String,
+    my_id: u32,
+    entered: bool,
+    offline: bool,
+
+    members: Vec<Member>,
+    pub rows: Vec<Row>,
+    microphone: Option<Microphone>,
+
+    /// The video of the room.
+    video: Option<Video>,
+    /// The id of the video in `media`.
+    loaded: String,
+    media: Media,
+    share: Option<Share>,
+    playback: Playback,
+    /// Choosing another video while there is one.
+    picking: bool,
+    dragging: bool,
+
+    /// Where the window was before the full screen.
+    pub full: Option<WINDOWPLACEMENT>,
+    pub chat_open: bool,
+    pub unread: usize,
+    pub mouse: POINT,
+    pub mouse_moved: Instant,
+}
+
+impl App {
+    pub fn new(
+        window: HWND,
+        ui: Ui,
+        settings: Settings,
+        events: Events,
+        queue: Receiver<Event>,
+    ) -> App {
+        set_text(ui.name, &settings.name);
+        set_text(ui.server, &settings.server);
+        set_slider(ui.volume, settings.volume * VOLUME_STEPS);
+        let sound = Sound::start();
+        sound.set_screen_volume(settings.volume);
+        App {
+            window,
+            ui,
+            settings,
+            events,
+            queue,
+            sound,
+            ticks: 0,
+            copied_at: None,
+            connection: None,
+            server: String::new(),
+            code: String::new(),
+            my_id: 0,
+            entered: false,
+            offline: false,
+            members: Vec::new(),
+            rows: Vec::new(),
+            microphone: None,
+            video: None,
+            loaded: String::new(),
+            media: Media::None,
+            share: None,
+            playback: Playback { playing: false, position: 0.0, at: Instant::now() },
+            picking: false,
+            dragging: false,
+            full: None,
+            chat_open: false,
+            unread: 0,
+            mouse: POINT::default(),
+            mouse_moved: Instant::now(),
+        }
+    }
+
+    pub fn in_room(&self) -> bool {
+        self.entered
+    }
+
+    pub fn connecting(&self) -> bool {
+        self.connection.is_some() && !self.entered
+    }
+
+    pub fn take_events(&mut self) {
+        while let Ok(event) = self.queue.try_recv() {
+            self.take_event(event);
+        }
+    }
+
+    pub fn tick(&mut self) {
+        self.take_events(); // those that came while the app was busy
+        if !self.entered {
+            return;
+        }
+        self.ticks += 1;
+        if self.ticks.is_multiple_of(TICKS_PER_SECOND) {
+            self.sync(false);
+        }
+        self.show_progress();
+        self.watch_mouse();
+        if self.copied_at.is_some_and(|at| at.elapsed().as_secs() >= 2) {
+            self.copied_at = None;
+            set_text(self.ui.copy_code, t("copy_code"));
+            self.arrange();
+        }
+    }
+
+    fn take_event(&mut self, event: Event) {
+        // The other threads may still speak a little after the person leaves.
+        if self.connection.is_none() {
+            return;
+        }
+        match event {
+            Event::NotEntered(error) => {
+                self.leave();
+                self.show_entry_error(t(&error));
+            }
+            Event::Offline => {
+                self.offline = true;
+                self.show_title();
+            }
+            Event::Message(message) => {
+                if let Ok(message) = serde_json::from_value(message) {
+                    self.take_message(message);
+                }
+            }
+            Event::PlayerReady => {
+                if let Media::File { ready, .. } = &mut self.media {
+                    *ready = true;
+                }
+                self.sync(true);
+            }
+            Event::PlayerFailed => self.show_picker("video_failed"),
+            Event::Youtube(state) => self.take_youtube_state(state),
+            Event::UploadFailed(error) => self.show_picker(&error),
+            Event::MicrophoneFailed => {
+                self.set_microphone(None);
+                self.show_microphone_error("mic_failed");
+            }
+            Event::ScreenChosen(item) => {
+                self.share = Some(Share::new(item));
+                self.send(json!({ "type": "screen", "on": true }));
+            }
+            Event::ShareEnded => self.stop_sharing(),
+            Event::ShareFailed => {
+                if self.share.is_some() {
+                    self.stop_sharing();
+                    self.set_video(None);
+                }
+                self.show_picker("capture_failed");
+            }
+            Event::ScreenShown => {
+                if let Media::Screen { shown, .. } = &mut self.media {
+                    *shown = true;
+                }
+                self.arrange();
+            }
+        }
+    }
+
+    fn take_message(&mut self, message: Message) {
+        match message {
+            Message::Welcome { id, room, room_name, chat } => {
+                self.my_id = id;
+                self.entered = true;
+                self.offline = false;
+                set_text(self.ui.room_code, &room);
+                self.code = room;
+                let _ = unsafe {
+                    SetWindowTextW(self.window, &HSTRING::from(format!("{room_name} · Sasco")))
+                };
+                set_text(self.ui.chat, "");
+                for line in &chat {
+                    self.add_chat(line);
+                }
+                if self.microphone.is_some() {
+                    self.send(json!({ "type": "mic", "on": true }));
+                }
+                self.show_title();
+                self.arrange();
+            }
+            Message::Members { members } => {
+                self.members = members;
+                let ids: Vec<u32> = self.members.iter().map(|member| member.id).collect();
+                self.sound.keep_voices(&ids);
+                self.show_members();
+            }
+            Message::Video { video } => self.set_video(video),
+            Message::Playback { playing, position } => {
+                self.playback = Playback { playing, position, at: Instant::now() };
+                self.sync(true);
+            }
+            Message::Chat(line) => {
+                if line.name.is_some() && self.full.is_some() && !self.chat_open {
+                    self.unread += 1;
+                    self.arrange();
+                }
+                self.add_chat(&line);
+            }
+            Message::Error { text } => self.show_picker(&text),
+        }
+    }
+
+    fn send(&self, message: Value) {
+        if let Some(connection) = &self.connection
+            && !self.offline
+        {
+            connection.send(message);
+        }
+    }
+
+    // Entering and leaving
+
+    pub fn enter(&mut self, create: bool) {
+        if self.connection.is_some() {
+            return;
+        }
+        let letters: String =
+            text(self.ui.code).chars().filter(char::is_ascii_alphanumeric).collect();
+        if !create && letters.len() != 10 {
+            return self.show_entry_error(t("missing_code"));
+        }
+        let Some(server) = complete_address(&text(self.ui.server)) else {
+            return self.show_entry_error(t("missing_server"));
+        };
+        self.settings.name = text(self.ui.name).trim().to_string();
+        self.settings.server = text(self.ui.server).trim().to_string();
+        settings::save(&self.settings);
+
+        let name = match self.settings.name.as_str() {
+            "" => t("guest").to_string(),
+            name => name.to_string(),
+        };
+        let room_name = match text(self.ui.room_name).trim() {
+            _ if !create => String::new(),
+            "" => t_with("room_of", &[("name", &name)]),
+            room_name => room_name.to_string(),
+        };
+        let code = match letters.split_at_checked(5) {
+            Some((start, end)) if !create => format!("{start}-{end}").to_uppercase(),
+            _ => String::new(),
+        };
+        self.server = server.clone();
+        let entry = Entry { server, code, room_name, name };
+        self.connection = Some(Connection::open(entry, self.sound.clone(), self.events.clone()));
+        self.show_entry_error(t("connecting"));
+    }
+
+    fn show_entry_error(&mut self, error: &str) {
+        set_text(self.ui.entry_error, error);
+        self.arrange();
+    }
+
+    pub fn leave(&mut self) {
+        if self.full.is_some() {
+            self.toggle_full_screen();
+        }
+        self.connection = None;
+        self.entered = false;
+        self.offline = false;
+        self.microphone = None;
+        self.share = None;
+        self.media = Media::None;
+        self.loaded.clear();
+        self.video = None;
+        self.picking = false;
+        self.chat_open = false;
+        self.unread = 0;
+        self.members.clear();
+        self.sound.keep_voices(&[]);
+        self.show_members();
+        self.show_microphone();
+        self.show_microphone_error("");
+        set_text(self.ui.picker_error, "");
+        set_text(self.ui.chat_text, "");
+        set_text(self.window, "Sasco");
+        self.show_entry_error("");
+    }
+
+    pub fn copy_code(&mut self) {
+        if copy(self.window, &self.code).is_ok() {
+            self.copied_at = Some(Instant::now());
+            set_text(self.ui.copy_code, t("copied"));
+            self.arrange();
+        }
+    }
+
+    // People and voice
+
+    fn show_members(&mut self) {
+        let members = &self.members;
+        self.rows.retain(|row| {
+            let here = members.iter().any(|member| member.id == row.id);
+            if !here {
+                for control in [Some(row.label), row.volume].into_iter().flatten() {
+                    let _ = unsafe { DestroyWindow(control) };
+                }
+            }
+            here
+        });
+        for member in &self.members {
+            if !self.rows.iter().any(|row| row.id == member.id) {
+                self.rows.push(self.create_row(member));
+            }
+            let row = self.rows.iter().find(|row| row.id == member.id).unwrap();
+            let name = if member.id == self.my_id {
+                t_with("you", &[("name", &member.name)])
+            } else {
+                member.name.clone()
+            };
+            set_label_color(row.label, if member.mic { LAMP } else { TEXT });
+            let state = if member.mic { format!(" · {}", t("mic_is_on")) } else { String::new() };
+            set_text(row.label, &(name + &state));
+        }
+        self.arrange();
+    }
+
+    fn create_row(&self, member: &Member) -> Row {
+        let name = label(self.window, TEXT);
+        let font = send(self.ui.chat_text, WM_GETFONT, 0, 0);
+        send(name, WM_SETFONT, font as usize, 0);
+        let volume = (member.id != self.my_id).then(|| {
+            let saved = self.settings.voices.get(&member.name).copied().unwrap_or(1.0);
+            self.sound.set_voice_volume(member.id, saved);
+            let volume = slider(self.window, 0);
+            set_text(volume, &t_with("voice_volume", &[("name", &member.name)]));
+            send(volume, TBM_SETRANGEMAX, 0, VOLUME_STEPS as isize);
+            set_slider(volume, saved * VOLUME_STEPS);
+            volume
+        });
+        Row { id: member.id, name: member.name.clone(), label: name, volume }
+    }
+
+    pub fn toggle_microphone(&mut self) {
+        self.show_microphone_error("");
+        if self.microphone.is_some() {
+            return self.set_microphone(None);
+        }
+        let Some(connection) = &self.connection else { return };
+        match microphone::start(connection.voice.clone(), self.events.clone()) {
+            Ok(microphone) => self.set_microphone(Some(microphone)),
+            Err(_) => self.show_microphone_error("mic_failed"),
+        }
+    }
+
+    fn set_microphone(&mut self, microphone: Option<Microphone>) {
+        self.microphone = microphone;
+        self.send(json!({ "type": "mic", "on": self.microphone.is_some() }));
+        self.show_microphone();
+    }
+
+    fn show_microphone(&self) {
+        let on = self.microphone.is_some();
+        set_text(self.ui.microphone, t(if on { "turn_mic_off" } else { "turn_mic_on" }));
+        set_look(self.ui.microphone, if on { Look::Primary } else { Look::Normal });
+    }
+
+    fn show_microphone_error(&mut self, key: &str) {
+        set_text(self.ui.microphone_error, t(key));
+        self.arrange();
+    }
+
+    // Chat
+
+    pub fn send_chat(&mut self) {
+        let message = text(self.ui.chat_text);
+        // Without a connection, the message stays in the field to be sent later.
+        if !message.trim().is_empty() && !self.offline {
+            self.send(json!({ "type": "chat", "text": message }));
+            set_text(self.ui.chat_text, "");
+        }
+    }
+
+    fn add_chat(&self, line: &Chat) {
+        match &line.name {
+            Some(name) => add_chat_line(self.ui.chat, name, &line.text),
+            None => {
+                let values: Vec<(&str, &str)> = line
+                    .values
+                    .iter()
+                    .map(|(name, value)| (name.as_str(), value.as_str().unwrap_or_default()))
+                    .collect();
+                add_chat_line(self.ui.chat, "", &t_with(&line.text, &values));
+            }
+        }
+    }
+
+    // Choosing the video
+
+    pub fn view(&self) -> View {
+        let status = self.video.as_ref().map_or("", |video| &video.status);
+        let ready = status == "ready";
+        if !self.entered {
+            return View::default();
+        }
+        let mine = ready && self.video.as_ref().and_then(|video| video.screen) == Some(self.my_id);
+        let picker = self.picking || !(ready || status == "processing");
+        let screen_shown = matches!(self.media, Media::Screen { shown: true, .. });
+        let watching_screen = matches!(self.media, Media::Screen { .. });
+        View {
+            picker,
+            can_go_back: self.picking,
+            can_change: ready && !self.picking,
+            progress: !picker && status == "processing",
+            sharing: !picker && mine,
+            video: !picker && matches!(self.media, Media::File { .. }),
+            youtube: !picker && matches!(self.media, Media::Youtube(_)),
+            screen: !picker && screen_shown,
+            note: !picker && watching_screen && !screen_shown,
+            controls: ready && !mine,
+            live: watching_screen,
+        }
+    }
+
+    fn set_video(&mut self, video: Option<Video>) {
+        let id = |video: &Option<Video>| video.as_ref().map(|video| video.id.clone());
+        if id(&video) != id(&self.video) {
+            self.picking = false;
+            set_text(self.ui.picker_error, "");
+        }
+        self.video = video;
+        let ready = self.video.as_ref().filter(|video| video.status == "ready");
+        let ready = ready.map_or(String::new(), |video| video.id.clone());
+        if ready != self.loaded {
+            self.loaded = ready;
+            self.load_media();
+        }
+        if let Some(video) = &self.video {
+            if let Some(error) = &video.error {
+                set_text(self.ui.picker_error, t(error));
+            }
+            set_text(self.ui.step, &format!("{}: {}%", t(&video.step), video.progress));
+            send(self.ui.progress, PBM_SETPOS, video.progress as usize, 0);
+        }
+        self.show_title();
+        self.arrange();
+    }
+
+    fn load_media(&mut self) {
+        self.media = Media::None;
+        let video = self.video.as_ref().filter(|_| !self.loaded.is_empty());
+        let screen = video.and_then(|video| video.screen);
+        if screen != Some(self.my_id) {
+            self.share = None;
+        }
+        let Some(video) = video else { return };
+        let (id, volume, events) = (&video.id, self.settings.volume, self.events.clone());
+
+        if screen == Some(self.my_id) {
+            let url = format!("{}/api/salas/{}/tela/{id}/enviar", self.server, self.code);
+            match &self.share {
+                Some(share) => share.send(url, events),
+                None => self.stop_sharing(),
+            }
+        } else if screen.is_some() {
+            let url = format!("{}/api/salas/{}/tela/{id}/assistir", self.server, self.code);
+            let watch = Watch::open(url, self.ui.screen_stage, self.sound.clone(), events);
+            set_text(self.ui.note, &t_with("connecting_screen", &[("name", &video.title)]));
+            self.media = Media::Screen { _watch: watch, shown: false };
+        } else if let Some(youtube) = &video.youtube {
+            match Youtube::open(youtube, self.ui.youtube_stage, volume, events) {
+                Ok(player) => self.media = Media::Youtube(player),
+                Err(_) => self.show_picker("no_webview"),
+            }
+        } else {
+            let url = format!("{}/media/{id}/video.mp4", self.server);
+            match Player::open(&url, self.ui.video_stage, volume, events) {
+                Ok(player) => self.media = Media::File { player, ready: false },
+                Err(_) => self.show_picker("video_failed"),
+            }
+        }
+    }
+
+    pub fn resize_media(&self) {
+        match &self.media {
+            Media::File { player, .. } => player.resize(),
+            Media::Youtube(youtube) => youtube.resize(),
+            _ => {}
+        }
+    }
+
+    fn show_title(&self) {
+        let title = match &self.video {
+            _ if self.offline => t("offline").to_string(),
+            Some(video) if video.screen.is_some() => t_with("screen_of", &[("name", &video.title)]),
+            Some(video) if video.youtube.is_some() => match &self.media {
+                Media::Youtube(player) if !player.state.title.is_empty() => {
+                    player.state.title.clone()
+                }
+                _ => t("youtube_video").to_string(),
+            },
+            Some(video) => video.title.clone(),
+            None => String::new(),
+        };
+        set_label_color(self.ui.video_title, if self.offline { LAMP } else { QUIET });
+        set_text(self.ui.video_title, &title);
+    }
+
+    /// Goes to where the video is chosen, to show an error there.
+    fn show_picker(&mut self, error: &str) {
+        set_text(self.ui.picker_error, t(error));
+        self.set_picking(self.video.is_some());
+    }
+
+    pub fn set_picking(&mut self, picking: bool) {
+        self.picking = picking;
+        self.arrange();
+    }
+
+    pub fn use_link(&mut self) {
+        set_text(self.ui.picker_error, "");
+        self.send(json!({ "type": "youtube", "url": text(self.ui.youtube_url) }));
+        set_text(self.ui.youtube_url, "");
+    }
+
+    pub fn upload(&mut self, file: std::path::PathBuf) {
+        set_text(self.ui.picker_error, "");
+        connection::upload(&self.server, &self.code, file, self.events.clone());
+    }
+
+    pub fn choose_screen(&mut self) {
+        set_text(self.ui.picker_error, "");
+        share::choose(self.window, self.events.clone());
+    }
+
+    pub fn stop_sharing(&mut self) {
+        self.send(json!({ "type": "screen", "on": false }));
+    }
+
+    // Playing together
+
+    /// YouTube may take a while to tell the duration. Until then, the video has no end.
+    fn duration(&self) -> f64 {
+        match (&self.media, self.video.as_ref().and_then(|video| video.duration)) {
+            (_, Some(duration)) => duration,
+            (Media::Youtube(player), _) if player.state.duration > 0.0 => player.state.duration,
+            _ => f64::INFINITY,
+        }
+    }
+
+    fn expected_time(&self) -> f64 {
+        let Playback { playing, position, at } = self.playback;
+        let elapsed = if playing { at.elapsed().as_secs_f64() } else { 0.0 };
+        (position + elapsed).min(self.duration())
+    }
+
+    fn is_playing(&self) -> bool {
+        self.playback.playing && self.expected_time() < self.duration()
+    }
+
+    /// The server says where the film is and each client catches up. Small differences go away
+    /// with a slight change of speed, without a jump in the picture.
+    fn sync(&self, ordered: bool) {
+        let media = &self.media;
+        let Some(state) = media.state() else { return };
+        let time = self.expected_time();
+        let behind = time - state.time;
+
+        if !self.is_playing() {
+            if !state.paused {
+                media.pause();
+            }
+            let tolerance = if ordered { 0.1 } else { 0.5 };
+            if behind.abs() > tolerance && (ordered || !state.loading) {
+                media.jump(time);
+            }
+            return;
+        }
+        // Jumping again while it loads would restart the loading forever.
+        if behind.abs() > 1.5 && (ordered || !state.loading) {
+            media.jump(time);
+        }
+        let speed = if behind.abs() > 0.1 { 1.0 + (behind / 5.0).clamp(-0.1, 0.1) } else { 1.0 };
+        media.set_speed(speed);
+        // Playing a video that has just ended would go back to the start.
+        if state.paused && time < self.duration() - 0.5 {
+            media.play();
+        }
+    }
+
+    fn take_youtube_state(&mut self, state: youtube::State) {
+        let Media::Youtube(player) = &mut self.media else { return };
+        let wanted = self.video.as_ref().and_then(|video| video.youtube.as_ref());
+        if wanted != Some(&state.id) {
+            return;
+        }
+        let new_title = player.state.title != state.title;
+        let (by_user, playing, loading) = (state.by_user, state.playing, state.loading);
+        let error = state.error.clone();
+        player.update(state);
+        let position = player.time();
+
+        if let Some(error) = error {
+            return self.show_picker(&error);
+        }
+        if new_title {
+            self.show_title();
+        }
+        // A click inside the player only pauses that player; this turns it into an order for the room.
+        if by_user && !loading && playing != self.is_playing() {
+            if position < self.duration() - 1.0 {
+                self.send(json!({ "type": "playback", "playing": playing, "position": position }));
+            } else {
+                self.sync(false);
+            }
+        }
+    }
+
+    pub fn toggle_play(&mut self) {
+        let view = self.view();
+        if !view.controls || view.live {
+            return;
+        }
+        let time = self.expected_time();
+        let position = if time >= self.duration() { 0.0 } else { time };
+        let playing = !self.is_playing();
+        self.send(json!({ "type": "playback", "playing": playing, "position": position }));
+    }
+
+    fn show_progress(&self) {
+        let view = self.view();
+        if !view.controls || view.live {
+            return;
+        }
+        let duration = self.duration();
+        let time = if self.dragging {
+            slider_position(self.ui.seek) / SEEK_STEPS
+        } else {
+            self.expected_time()
+        };
+        let mut shown = format_time(time);
+        if duration.is_finite() {
+            let max = (duration * SEEK_STEPS) as isize;
+            if send(self.ui.seek, TBM_GETRANGEMAX, 0, 0) != max {
+                send(self.ui.seek, TBM_SETRANGEMAX, 1, max);
+            }
+            shown = format!("{shown} / {}", format_time(duration));
+        }
+        if !self.dragging {
+            set_slider(self.ui.seek, time * SEEK_STEPS);
+        }
+        set_text(self.ui.time, &shown);
+        let playing = self.is_playing();
+        set_text(self.ui.play, t(if playing { "pause" } else { "play" }));
+        set_look(self.ui.play, if playing { Look::Pause } else { Look::Play });
+    }
+
+    /// The person is moving a slider.
+    pub fn slide(&mut self, slider: HWND, released: bool) {
+        let position = slider_position(slider);
+        redraw(slider);
+        if slider == self.ui.seek {
+            self.dragging = !released;
+            if released {
+                // Without this, a play right after it would undo the jump.
+                self.playback.position = position / SEEK_STEPS;
+                self.playback.at = Instant::now();
+                self.send(json!({
+                    "type": "playback",
+                    "playing": self.playback.playing,
+                    "position": self.playback.position,
+                }));
+            }
+            return;
+        }
+        let volume = position / VOLUME_STEPS;
+        if slider == self.ui.volume {
+            self.settings.volume = volume;
+            self.sound.set_screen_volume(volume);
+            self.media.set_volume(volume);
+        } else if let Some(row) = self.rows.iter().find(|row| row.volume == Some(slider)) {
+            self.settings.voices.insert(row.name.clone(), volume);
+            self.sound.set_voice_volume(row.id, volume);
+        }
+        if released {
+            settings::save(&self.settings);
+        }
+    }
+}
+
+struct MediaState {
+    time: f64,
+    paused: bool,
+    loading: bool,
+}
+
+/// The two players that follow the room.
+impl Media {
+    /// `None` while there is nothing to play.
+    fn state(&self) -> Option<MediaState> {
+        match self {
+            Media::File { player, ready: true } => Some(MediaState {
+                time: player.time(),
+                paused: player.is_paused(),
+                loading: player.is_loading(),
+            }),
+            Media::Youtube(player) if player.is_ready() => Some(MediaState {
+                time: player.time(),
+                paused: !player.state.playing && !player.state.loading,
+                loading: player.state.loading,
+            }),
+            _ => None,
+        }
+    }
+
+    fn play(&self) {
+        match self {
+            Media::File { player, .. } => player.play(),
+            Media::Youtube(player) => player.play(),
+            _ => {}
+        }
+    }
+
+    fn pause(&self) {
+        match self {
+            Media::File { player, .. } => player.pause(),
+            Media::Youtube(player) => player.pause(),
+            _ => {}
+        }
+    }
+
+    fn jump(&self, time: f64) {
+        match self {
+            Media::File { player, .. } => player.jump(time),
+            Media::Youtube(player) => player.jump(time),
+            _ => {}
+        }
+    }
+
+    fn set_speed(&self, speed: f64) {
+        match self {
+            Media::File { player, .. } => player.set_speed(speed),
+            Media::Youtube(player) => player.set_speed(speed),
+            _ => {}
+        }
+    }
+
+    fn set_volume(&self, volume: f64) {
+        match self {
+            Media::File { player, .. } => player.set_volume(volume),
+            Media::Youtube(player) => player.set_volume(volume),
+            _ => {}
+        }
+    }
+}
+
+/// Accepts the address as people write it, like `sasco.example.workers.dev`.
+fn complete_address(address: &str) -> Option<String> {
+    let address = address.trim().trim_end_matches('/');
+    if address.is_empty() {
+        None
+    } else if address.starts_with("http://") || address.starts_with("https://") {
+        Some(address.to_string())
+    } else if address.starts_with("localhost") {
+        Some(format!("http://{address}"))
+    } else {
+        Some(format!("https://{address}"))
+    }
+}
+
+fn copy(window: HWND, text: &str) -> windows::core::Result<()> {
+    let text = HSTRING::from(text);
+    let size = (text.len() + 1) * 2; // with the zero at the end
+    unsafe {
+        OpenClipboard(Some(window))?;
+        let result = (|| {
+            EmptyClipboard()?;
+            let memory = GlobalAlloc(GMEM_MOVEABLE, size)?;
+            GlobalLock(memory).cast::<u8>().copy_from(text.as_ptr().cast(), size);
+            let _ = GlobalUnlock(memory);
+            SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(memory.0)))?;
+            Ok(())
+        })();
+        CloseClipboard()?;
+        result
+    }
+}
+
+fn format_time(seconds: f64) -> String {
+    let total = seconds as u64;
+    let (h, m, s) = (total / 3600, total / 60 % 60, total % 60);
+    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
+}

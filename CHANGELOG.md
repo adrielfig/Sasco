@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0
+
+- A client for Windows, written in Rust with Win32, takes the place of the website and of the Android app.
+- Rooms open with a code, like `K7QPM-3XWRA`, instead of a link. A code that does not exist gives a warning instead of opening an empty room.
+- Sasco is now two programs: `sasco-server.exe` and `sasco-client.exe`.
+- The client notices when the connection stops without closing, and enters the room again.
+
 ## 1.0.1
 
 - The Android app offers to update itself when there is a new version.

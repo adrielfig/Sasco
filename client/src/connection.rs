@@ -68,13 +68,11 @@ async fn run(
     let mut entered = false;
     loop {
         let talk = talk(&mut entry, &mut entered, &sound, &events, &mut outbox, &mut microphone);
-        if talk.await.is_ok() {
-            return; // the person left
-        }
+        let Err(error) = talk.await else { return }; // the person left
         if !entered {
             return events.send(Event::NotEntered("server_unreachable".into()));
         }
-        events.send(Event::Offline);
+        events.send(Event::Offline(error));
         sleep(RECONNECT_DELAY).await;
     }
 }
@@ -160,10 +158,7 @@ pub fn upload(server: &str, room: &str, file: PathBuf, events: Events) {
     let url = format!("{server}/api/salas/{room}/video");
     thread::spawn(move || {
         if let Err(error) = send_file(&url, file) {
-            let known = ["empty_file", "file_too_large", "room_not_found"];
-            let text = error.to_string();
-            let text = if known.contains(&&*text) { text } else { "upload_failed".into() };
-            events.send(Event::UploadFailed(text));
+            events.send(Event::UploadFailed(error));
         }
     });
 }

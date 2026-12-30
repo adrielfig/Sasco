@@ -1,0 +1,6 @@
+voices = 음성
+close_voices = 음성 닫기
+choose_file = 이 기기의 동영상 선택
+
+mic_failed = 마이크를 사용할 수 없습니다. Sasco에 사용 권한이 있는지 확인하세요.
+video_failed = 이 휴대전화에서 이 동영상을 재생하지 못했습니다.

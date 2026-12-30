@@ -34,6 +34,7 @@ use crate::{Event, Events};
 const SEEK_STEPS: f64 = 10.0;
 const TICKS_PER_SECOND: u32 = 5;
 const REOPEN_INTERVAL: Duration = Duration::from_secs(10);
+const MAX_LOADING: Duration = Duration::from_secs(20);
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
@@ -130,7 +131,7 @@ pub struct App {
     code: String,
     my_id: u32,
     entered: bool,
-    offline: bool,
+    offline: Option<anyhow::Error>,
 
     members: Vec<Member>,
     pub rows: Vec<Row>,
@@ -146,6 +147,7 @@ pub struct App {
     /// Choosing another video while there is one.
     picking: bool,
     reopened_at: Option<Instant>,
+    loading_since: Option<Instant>,
     dragging: bool,
 
     /// Where the window was before the full screen.
@@ -183,7 +185,7 @@ impl App {
             code: String::new(),
             my_id: 0,
             entered: false,
-            offline: false,
+            offline: None,
             members: Vec::new(),
             rows: Vec::new(),
             microphone: None,
@@ -194,6 +196,7 @@ impl App {
             playback: Playback { playing: false, position: 0.0, at: Instant::now() },
             picking: false,
             reopened_at: None,
+            loading_since: None,
             dragging: false,
             full: None,
             chat_open: false,
@@ -225,6 +228,7 @@ impl App {
         self.ticks += 1;
         if self.ticks.is_multiple_of(TICKS_PER_SECOND) {
             self.sync(false);
+            self.watch_loading();
         }
         self.show_progress();
         self.watch_mouse();
@@ -245,8 +249,9 @@ impl App {
                 self.leave();
                 self.show_entry_error(t(&error));
             }
-            Event::Offline => {
-                self.offline = true;
+            Event::Offline(error) => {
+                // The first reason is the one that counts; the others are of the attempts to return.
+                self.offline.get_or_insert(error);
                 self.show_title();
             }
             Event::Message(message) => {
@@ -260,19 +265,30 @@ impl App {
                 }
                 self.sync(true);
             }
-            Event::PlayerFailed => self.recover_player(),
+            Event::PlayerFailed(error) => {
+                self.report("video_failed", error);
+                self.recover_player();
+            }
             Event::Youtube(state) => self.take_youtube_state(state),
-            Event::UploadFailed(error) => self.show_picker(&error),
-            Event::MicrophoneFailed => {
+            Event::UploadFailed(error) => {
+                let text = error.to_string();
+                if ["empty_file", "file_too_large", "room_not_found"].contains(&&*text) {
+                    return self.show_picker(&text);
+                }
+                self.report("upload_failed", error);
+                self.show_picker("upload_failed");
+            }
+            Event::MicrophoneFailed(error) => {
                 self.set_microphone(None);
-                self.show_microphone_error("mic_failed");
+                self.fail_microphone(error);
             }
             Event::ScreenChosen(item) => {
                 self.share = Some(Share::new(item));
                 self.send(json!({ "type": "screen", "on": true }));
             }
             Event::ShareEnded => self.stop_sharing(),
-            Event::ShareFailed => {
+            Event::ShareFailed(error) => {
+                self.report("capture_failed", error);
                 if self.share.is_some() {
                     self.stop_sharing();
                     self.set_video(None);
@@ -293,7 +309,9 @@ impl App {
             Message::Welcome { id, room, room_name, chat } => {
                 self.my_id = id;
                 self.entered = true;
-                self.offline = false;
+                if let Some(error) = self.offline.take() {
+                    self.report("connection_lost", error);
+                }
                 set_text(self.ui.room_code, &room);
                 self.code = room;
                 let _ = unsafe {
@@ -333,7 +351,7 @@ impl App {
 
     fn send(&self, message: Value) {
         if let Some(connection) = &self.connection
-            && !self.offline
+            && self.offline.is_none()
         {
             connection.send(message);
         }
@@ -387,7 +405,7 @@ impl App {
         }
         self.connection = None;
         self.entered = false;
-        self.offline = false;
+        self.offline = None;
         self.microphone = None;
         self.share = None;
         self.media = Media::None;
@@ -469,8 +487,13 @@ impl App {
         let Some(connection) = &self.connection else { return };
         match microphone::start(connection.voice.clone(), self.events.clone()) {
             Ok(microphone) => self.set_microphone(Some(microphone)),
-            Err(_) => self.show_microphone_error("mic_failed"),
+            Err(error) => self.fail_microphone(error),
         }
+    }
+
+    fn fail_microphone(&mut self, error: anyhow::Error) {
+        self.report("mic_failed", error);
+        self.show_microphone_error("mic_failed");
     }
 
     fn set_microphone(&mut self, microphone: Option<Microphone>) {
@@ -495,7 +518,7 @@ impl App {
     pub fn send_chat(&mut self) {
         let message = text(self.ui.chat_text);
         // Without a connection, the message stays in the field to be sent later.
-        if !message.trim().is_empty() && !self.offline {
+        if !message.trim().is_empty() && self.offline.is_none() {
             self.send(json!({ "type": "chat", "text": message }));
             set_text(self.ui.chat_text, "");
         }
@@ -590,15 +613,29 @@ impl App {
         } else if let Some(youtube) = &video.youtube {
             match Youtube::open(youtube, self.ui.youtube_stage, volume, events) {
                 Ok(player) => self.media = Media::Youtube(player),
-                Err(_) => self.show_picker("no_webview"),
+                Err(error) => {
+                    self.report("youtube_failed", error);
+                    self.show_picker("no_webview");
+                }
             }
         } else {
             let url = format!("{}/media/{id}/video.mp4", self.server);
             match Player::open(&url, self.ui.video_stage, volume, events) {
                 Ok(player) => self.media = Media::File { player, ready: false },
-                Err(_) => self.show_picker("video_failed"),
+                Err(error) => {
+                    self.report("video_failed", error);
+                    self.show_picker("video_failed");
+                }
             }
         }
+    }
+
+    /// Shows the error in the window of the server. `problem` is a key of server/panel/i18n.js.
+    fn report(&self, problem: &str, detail: impl std::fmt::Display) {
+        let detail = format!("{detail:#}");
+        self.send(json!({
+            "type": "report", "device": "pc", "problem": problem, "detail": detail,
+        }));
     }
 
     /// The internet may drop in the middle of the film. A film that keeps failing is broken.
@@ -613,6 +650,23 @@ impl App {
         }
     }
 
+    /// A connection that dies in silence leaves the player waiting forever, without any error.
+    fn watch_loading(&mut self) {
+        let playing = self.is_playing();
+        let loading = match &self.media {
+            // A player that has not played yet says that it loads for as long as the room is paused.
+            Media::File { player, ready } => !ready || (playing && player.is_loading()),
+            _ => false,
+        };
+        if !loading {
+            self.loading_since = None;
+        } else if self.loading_since.get_or_insert_with(Instant::now).elapsed() > MAX_LOADING {
+            self.loading_since = None;
+            self.report("video_stuck", format!("at {:.0} s", self.expected_time()));
+            self.load_media();
+        }
+    }
+
     pub fn resize_media(&self) {
         match &self.media {
             Media::File { player, .. } => player.resize(),
@@ -623,7 +677,7 @@ impl App {
 
     fn show_title(&self) {
         let title = match &self.video {
-            _ if self.offline => t("offline").to_string(),
+            _ if self.offline.is_some() => t("offline").to_string(),
             Some(video) if video.screen.is_some() => t_with("screen_of", &[("name", &video.title)]),
             Some(video) if video.youtube.is_some() => match &self.media {
                 Media::Youtube(player) if !player.state.title.is_empty() => {
@@ -634,7 +688,7 @@ impl App {
             Some(video) => video.title.clone(),
             None => String::new(),
         };
-        set_label_color(self.ui.video_title, if self.offline { LAMP } else { QUIET });
+        set_label_color(self.ui.video_title, if self.offline.is_some() { LAMP } else { QUIET });
         set_text(self.ui.video_title, &title);
     }
 
@@ -733,6 +787,7 @@ impl App {
         let position = player.time();
 
         if let Some(error) = error {
+            self.report("youtube_failed", &error);
             return self.show_picker(&error);
         }
         if new_title {

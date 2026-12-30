@@ -49,7 +49,7 @@ pub fn choose(window: HWND, events: Events) {
     thread::spawn(move || match pick(HWND(window as _)) {
         Ok(item) => events.send(Event::ScreenChosen(item)),
         Err(error) if error.code().is_ok() => {} // the person gave up
-        Err(_) => events.send(Event::ShareFailed),
+        Err(error) => events.send(Event::ShareFailed(error.into())),
     });
 }
 
@@ -94,7 +94,7 @@ impl Share {
         let (running, wanted, item) = (self.running.clone(), refresh.clone(), self.item.clone());
         thread::spawn(move || {
             match send_images(item, &packets, start, &wanted, &running) {
-                Err(_) => events.send(Event::ShareFailed),
+                Err(error) => events.send(Event::ShareFailed(error)),
                 // The person closed the window that was being shared.
                 Ok(()) if running.load(Ordering::Relaxed) => events.send(Event::ShareEnded),
                 Ok(()) => {}

@@ -2,5 +2,7 @@ target/
 media/
 .wrangler/
 
-# The key that signs the old Android app. Keep a copy of it somewhere safe.
+*.apk
+
+# The key that signs the Android app. Keep a copy of it somewhere safe.
 *.keystore

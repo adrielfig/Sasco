@@ -113,7 +113,7 @@ pub fn start_upload(rooms: &Rooms, room_id: &str, title: &str, size: u64) -> Opt
         match result {
             Some(Ok(duration)) => job.finish(duration),
             Some(Err(error)) => {
-                eprintln!("Falha ao preparar vídeo: {error:#}");
+                eprintln!("Could not prepare the video: {error:#}");
                 job.update(|video| {
                     video.status = "error";
                     video.error = Some(error.to_string());
@@ -207,7 +207,7 @@ async fn save_upload(
                 received = received.max(end);
                 let _ = chunk.done.send(());
             }
-            Err(error) => eprintln!("Pedaço do envio falhou: {error:#}"),
+            Err(error) => eprintln!("A piece of the upload failed: {error:#}"),
         }
     }
     Ok(path)
@@ -354,5 +354,5 @@ pub async fn delete_files(video_id: String) {
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
-    eprintln!("Não consegui apagar {}", dir.display());
+    eprintln!("Could not delete {}", dir.display());
 }

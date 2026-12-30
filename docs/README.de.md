@@ -9,6 +9,7 @@ Schau Videos zusammen mit Freunden, die weit weg sind, in einem Raum, der sich m
 [![Release](https://img.shields.io/github/v/release/adrielfig/Sasco?color=ffcf8f)](https://github.com/adrielfig/Sasco/releases/latest)
 ![Windows](https://img.shields.io/badge/Windows%2010%2B-x64-3b6ea8)
 ![Rust](https://img.shields.io/badge/client-Rust%20%2B%20Win32-d8443a)
+![Android](https://img.shields.io/badge/app-Android%2010%2B-7a5ea8)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4c9a6a)](../LICENSE)
 
 <a href="../README.md">English</a> · <b>Deutsch</b> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a>
@@ -19,7 +20,7 @@ Schau Videos zusammen mit Freunden, die weit weg sind, in einem Raum, der sich m
 
 </div>
 
-Sasco besteht aus zwei Programmen. Der **Server** läuft auf dem Computer einer Person und hält die Räume. Den **Client** öffnen alle, um sie zu betreten.
+Sasco besteht aus zwei Programmen. Der **Server** läuft auf dem Computer einer Person und hält die Räume. Den **Client** öffnen alle, um sie zu betreten, unter Windows oder auf einem Android-Handy.
 
 ## Funktionen
 
@@ -29,7 +30,8 @@ Sasco besteht aus zwei Programmen. Der **Server** läuft auf dem Computer einer 
 - **Teile deinen Bildschirm.** Den ganzen Bildschirm oder ein Fenster, mit Bild und Ton.
 - **Sprache und Chat.** Sprecht beim Schauen, ohne Echo und mit eigener Lautstärke für jede Person.
 - **Ein nativer Client.** In Rust geschrieben, mit den Steuerelementen, dem Player und den Codecs, die Windows schon hat. Ein WebView gibt es nur, während der Raum YouTube schaut, denn der offizielle Player ist eine Webseite.
-- **Ein Fenster für den Server.** Schalte ihn an und aus, kopiere seine Adresse und sieh, welche Räume offen sind und wer darin ist.
+- **Eine Android-App.** Dieselben Räume, mit Video, Sprache und Chat. Sie teilt auch den Bildschirm des Handys und aktualisiert sich selbst.
+- **Ein Fenster für den Server.** Schalte ihn an und aus, kopiere seine Adresse und sieh, welche Räume offen sind, wer darin ist und welche Fehler die Clients hatten.
 - **Für das Internet zu Hause gemacht.** Bei langsamer Verbindung werden Bilder übersprungen, statt zurückzufallen, ein Upload geht nach einem Ausfall weiter, und der Client kehrt von selbst in den Raum zurück.
 - **Eine feste Adresse, ohne Domain.** Der Server läuft auf deinem Computer, hinter einem kostenlosen Cloudflare-Konto, ohne offene Ports am Router.
 - **8 Sprachen.** Englisch, Deutsch, Spanisch, Französisch, Portugiesisch, Chinesisch, Japanisch und Koreanisch. Jeder im Raum liest in seiner eigenen.
@@ -41,6 +43,10 @@ Sasco besteht aus zwei Programmen. Der **Server** läuft auf dem Computer einer 
 1. Lade `sasco-client.exe` aus der [neuesten Version](https://github.com/adrielfig/Sasco/releases/latest) und öffne es. Es muss nichts installiert werden.
 2. Gib deinen Namen und die Adresse des Servers ein. Der Client merkt sie sich.
 3. Gib den Code eines Raums ein, um ihn zu betreten, oder erstelle einen und verschicke seinen Code.
+
+### Android
+
+Lade `sasco.apk` von der [neuesten Version](https://github.com/adrielfig/Sasco/releases/latest) auf ein Handy mit Android 10 oder neuer, öffne die Datei und erlaube die Installation. Danach funktioniert sie wie der Client.
 
 ### Server
 
@@ -64,7 +70,7 @@ Unter Windows 10 getestet. Die Programme sind nicht signiert, daher kann Windows
 - Dateien, Sprache und Bildschirme laufen über den Computer des Servers und nutzen dessen Upload. Ein geteilter Bildschirm braucht etwa 3 Mbps pro Zuschauer.
 - Manche Programme lassen ihr Bild nicht aufnehmen, und manche YouTube-Videos laufen nicht außerhalb von YouTube.
 - Wer die Adresse deines Servers hat, kann dort Räume erstellen.
-- Version 2 hat die Website und die Android-App ersetzt, die es weiter in [Version 1.0.1](https://github.com/adrielfig/Sasco/tree/v1.0.1) gibt. Client und Server müssen dieselbe Version haben.
+- Version 2 hat die Website ersetzt, die weiter in [Version 1.0.1](https://github.com/adrielfig/Sasco/tree/v1.0.1) steht. Server, Client und App müssen dieselbe Version haben.
 
 ## Selbst bauen
 
@@ -83,15 +89,26 @@ $env:SASCO_SERVER = "sasco.<your account>.workers.dev"
 cargo build --release -p sasco-client
 ```
 
+Für die Android-App installiere [Android Studio](https://developer.android.com/studio) mit dem NDK. Die Adresse ist auch hier freiwillig:
+
+```powershell
+rustup target add aarch64-linux-android x86_64-linux-android
+pwsh android/build.ps1 sasco.<your account>.workers.dev
+```
+
+Eine App mit eingebauter Adresse bekommt ihre Updates von diesem Server: Lege `sasco.apk` neben `sasco-server.exe`. Beim ersten Bauen entsteht der Schlüssel `android/sasco.keystore`. Bewahre eine Kopie auf, denn ohne ihn lässt sich die App bei denen, die sie schon haben, nicht aktualisieren.
+
 | Wo | Was |
 | --- | --- |
 | [`client/src/`](../client/src) | Der Client: Fenster, Player, Sprache und geteilte Bildschirme |
 | [`client/texts/`](../client/texts) | Was der Client sagt, in jeder Sprache |
 | [`server/src/`](../server/src) | Der Server: Räume, Uploads, Sprache und Bildschirme |
 | [`server/panel/`](../server/panel) | Das Fenster des Servers |
+| [`android/page/`](../android/page) | Was die Android-App zeigt |
+| [`android/src/`](../android/src) | Aufnahme und Versand des Handybildschirms, in Rust |
 | [`link/`](../link) | Die feste Adresse, die bei Cloudflare läuft |
 
-Für eine neue Sprache schreibe ihre Datei in [`client/texts/`](../client/texts), ihre Zeile in [`client/src/texts.rs`](../client/src/texts.rs) und ihren Block in [`server/panel/i18n.js`](../server/panel/i18n.js).
+Für eine neue Sprache schreibe ihre Datei in [`client/texts/`](../client/texts) und [`android/texts/`](../android/texts), ihre Zeile in [`client/src/texts.rs`](../client/src/texts.rs) und [`android/page/i18n.js`](../android/page/i18n.js) und ihren Block in [`server/panel/i18n.js`](../server/panel/i18n.js).
 
 ## Lizenz
 

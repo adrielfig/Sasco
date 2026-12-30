@@ -26,19 +26,19 @@ use windows::Win32::Media::MediaFoundation::{MF_VERSION, MFSTARTUP_FULL, MFStart
 use windows::Win32::System::Ole::OleInitialize;
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
 
-/// What the other threads tell the window.
+/// What the other threads tell the window. The failures say why, for the window of the server.
 pub enum Event {
     NotEntered(String),
-    Offline,
+    Offline(anyhow::Error),
     Message(Value),
     PlayerReady,
-    PlayerFailed,
+    PlayerFailed(String),
     Youtube(youtube::State),
-    UploadFailed(String),
-    MicrophoneFailed,
+    UploadFailed(anyhow::Error),
+    MicrophoneFailed(anyhow::Error),
     ScreenChosen(GraphicsCaptureItem),
     ShareEnded,
-    ShareFailed,
+    ShareFailed(anyhow::Error),
     ScreenShown,
 }
 

@@ -100,8 +100,11 @@ impl Sasco {
             }
             _ => {}
         }
-        let rooms = room::list(&self.rooms);
-        let status = json!({ "status": &*self.status.lock().unwrap(), "rooms": rooms });
+        let status = json!({
+            "status": &*self.status.lock().unwrap(),
+            "rooms": room::list(&self.rooms),
+            "reports": room::reports(),
+        });
         ("application/json", status.to_string())
     }
 }

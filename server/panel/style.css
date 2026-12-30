@@ -49,4 +49,9 @@ header strong { flex: 1; font-size: 1.4rem; letter-spacing: -.02em; }
 #rooms { flex: 1; display: grid; gap: 12px; align-content: start; }
 #rooms p, footer { color: var(--quiet); }
 #rooms strong { margin-right: 8px; }
+h2 { margin: 0 0 8px; font-size: 1rem; }
+#reports { border-top: 1px solid var(--edge); padding-top: 14px; }
+#report-list { display: grid; gap: 10px; max-height: 40vh; overflow: auto; user-select: text; }
+#report-list p { color: var(--quiet); font-size: .85rem; overflow-wrap: anywhere; }
+#report-list strong { font-weight: 500; color: var(--lamp); }
 footer { font-size: .85rem; }

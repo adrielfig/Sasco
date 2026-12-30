@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sharing">Partage de votre écran</string>
+    <string name="new_version">Sasco %s est disponible.</string>
+    <string name="update">Mettre à jour</string>
+    <string name="later">Plus tard</string>
+</resources>

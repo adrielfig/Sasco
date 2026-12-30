@@ -16,14 +16,15 @@ use serde_json::json;
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 use tokio::time::timeout;
-use tower_http::services::ServeDir;
+use tower_http::cors::CorsLayer;
+use tower_http::services::{ServeDir, ServeFile};
 
 use crate::room::{self, Message, Rooms};
 use crate::video::{self, MEDIA};
 use crate::{PORT, screen};
 
 const MAX_UPLOAD_GB: u64 = 10; // also written in client/texts
-/// The client counts on these pings to notice a dead connection (client/src/connection.rs).
+/// The clients count on these pings to notice a dead connection (client/src/connection.rs and android/page/app.js).
 const PING_INTERVAL: Duration = Duration::from_secs(10);
 const VOICE_QUEUE: usize = 50;
 const MAX_IMAGE_BYTES: usize = 4 * 1024 * 1024;
@@ -52,6 +53,9 @@ pub async fn run(listener: TcpListener, rooms: Rooms) -> std::io::Result<()> {
         .route("/api/salas/{room}/tela/{id}/enviar", any(send_screen))
         .route("/api/salas/{room}/tela/{id}/assistir", any(watch_screen))
         .nest_service("/media", ServeDir::new(MEDIA))
+        // Whoever built the Android app for this server leaves its file here (android/java/app/sasco/Update.java).
+        .route_service("/sasco.apk", ServeFile::new("sasco.apk"))
+        .layer(CorsLayer::permissive()) // the page of the Android app does not come from here
         .with_state(rooms);
 
     axum::serve(listener, app).await
@@ -151,7 +155,10 @@ async fn serve_member(rooms: Rooms, mut socket: WebSocket) {
             let frame = tokio::select! {
                 Some(text) = outbox.recv() => Frame::Text(text.into()),
                 Some(audio) = voice.recv() => Frame::Binary(audio),
-                _ = ping.tick() => Frame::Ping(Default::default()),
+                _ = ping.tick() => {
+                    let _ = sink.send(Frame::Ping(Default::default())).await;
+                    Frame::Text(r#"{"type":"ping"}"#.into()) // the page of the Android app does not see the other one
+                }
             };
             if sink.send(frame).await.is_err() {
                 break;

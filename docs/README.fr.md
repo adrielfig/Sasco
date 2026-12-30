@@ -9,6 +9,7 @@ Regardez des vidéos avec des amis qui sont loin, dans un salon qui s’ouvre av
 [![Release](https://img.shields.io/github/v/release/adrielfig/Sasco?color=ffcf8f)](https://github.com/adrielfig/Sasco/releases/latest)
 ![Windows](https://img.shields.io/badge/Windows%2010%2B-x64-3b6ea8)
 ![Rust](https://img.shields.io/badge/client-Rust%20%2B%20Win32-d8443a)
+![Android](https://img.shields.io/badge/app-Android%2010%2B-7a5ea8)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4c9a6a)](../LICENSE)
 
 <a href="../README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <b>Français</b> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a>
@@ -19,7 +20,7 @@ Regardez des vidéos avec des amis qui sont loin, dans un salon qui s’ouvre av
 
 </div>
 
-Sasco a deux programmes. Le **serveur** tourne sur l’ordinateur d’une personne et garde les salons. Le **client** est ce que tout le monde ouvre pour y entrer.
+Sasco a deux programmes. Le **serveur** tourne sur l’ordinateur d’une personne et garde les salons. Le **client** est ce que tout le monde ouvre pour y entrer, sur Windows ou sur un téléphone Android.
 
 ## Fonctions
 
@@ -29,7 +30,8 @@ Sasco a deux programmes. Le **serveur** tourne sur l’ordinateur d’une person
 - **Partagez votre écran.** L’écran entier ou une fenêtre, avec l’image et le son.
 - **Voix et chat.** Parlez en regardant, sans écho et avec un volume pour chaque personne.
 - **Un client natif.** Écrit en Rust avec les contrôles, le lecteur et les codecs que Windows a déjà. Un WebView n’existe que pendant que le salon regarde YouTube, car son lecteur officiel est une page web.
-- **Une fenêtre pour le serveur.** Allumez-le et éteignez-le, copiez son adresse et voyez quels salons sont ouverts et qui s’y trouve.
+- **Une application Android.** Les mêmes salons, avec la vidéo, la voix et le chat. Elle partage aussi l’écran du téléphone et se met à jour toute seule.
+- **Une fenêtre pour le serveur.** Allumez-le et éteignez-le, copiez son adresse et voyez quels salons sont ouverts, qui s’y trouve et les erreurs qu’ont eues les clients.
 - **Fait pour l’internet de la maison.** Une connexion lente saute des images au lieu de prendre du retard, un envoi continue après une coupure, et le client revient seul dans le salon.
 - **Une adresse fixe, sans domaine.** Le serveur tourne sur votre ordinateur, derrière un compte Cloudflare gratuit, sans ouvrir de ports sur la box.
 - **8 langues.** Anglais, allemand, espagnol, français, portugais, chinois, japonais et coréen. Chacun lit le salon dans la sienne.
@@ -41,6 +43,10 @@ Sasco a deux programmes. Le **serveur** tourne sur l’ordinateur d’une person
 1. Téléchargez `sasco-client.exe` depuis la [dernière version](https://github.com/adrielfig/Sasco/releases/latest) et ouvrez-le. Il n’y a rien à installer.
 2. Saisissez votre nom et l’adresse du serveur, que le client retient.
 3. Saisissez le code d’un salon pour y entrer, ou créez-en un et envoyez son code.
+
+### Android
+
+Téléchargez `sasco.apk` depuis la [dernière version](https://github.com/adrielfig/Sasco/releases/latest) sur un téléphone avec Android 10 ou plus récent, ouvrez-le et autorisez l’installation. Ensuite, elle fonctionne comme le client.
 
 ### Serveur
 
@@ -64,7 +70,7 @@ Testé sur Windows 10. Les programmes ne sont pas signés : Windows peut affiche
 - Les fichiers, la voix et les écrans passent par l’ordinateur du serveur et utilisent son débit montant. Un écran partagé prend environ 3 Mbps par personne qui regarde.
 - Certains programmes ne laissent pas capturer leur image, et certaines vidéos YouTube ne passent pas en dehors de YouTube.
 - Ceux qui ont l’adresse de votre serveur peuvent y créer des salons.
-- La version 2 a remplacé le site et l’application Android, qui restent dans la [version 1.0.1](https://github.com/adrielfig/Sasco/tree/v1.0.1). Le client et le serveur doivent être de la même version.
+- La version 2 a remplacé le site, qui reste dans la [version 1.0.1](https://github.com/adrielfig/Sasco/tree/v1.0.1). Le serveur, le client et l’application doivent être de la même version.
 
 ## Compiler
 
@@ -83,15 +89,26 @@ $env:SASCO_SERVER = "sasco.<your account>.workers.dev"
 cargo build --release -p sasco-client
 ```
 
+Pour l’application Android, installez [Android Studio](https://developer.android.com/studio) avec le NDK. Ici aussi, l’adresse est facultative :
+
+```powershell
+rustup target add aarch64-linux-android x86_64-linux-android
+pwsh android/build.ps1 sasco.<your account>.workers.dev
+```
+
+Une application qui contient une adresse reçoit ses mises à jour de ce serveur : laissez `sasco.apk` à côté de `sasco-server.exe`. La première compilation crée la clé `android/sasco.keystore`. Gardez-en une copie, car sans elle on ne peut pas mettre à jour l’application de ceux qui l’ont déjà.
+
 | Où | Quoi |
 | --- | --- |
 | [`client/src/`](../client/src) | Le client : fenêtre, lecteur, voix et écrans partagés |
 | [`client/texts/`](../client/texts) | Ce que dit le client, dans chaque langue |
 | [`server/src/`](../server/src) | Le serveur : salons, envois, voix et écrans |
 | [`server/panel/`](../server/panel) | La fenêtre du serveur |
+| [`android/page/`](../android/page) | Ce que montre l’application Android |
+| [`android/src/`](../android/src) | Capture et envoi de l’écran du téléphone, en Rust |
 | [`link/`](../link) | L’adresse fixe, qui tourne sur Cloudflare |
 
-Pour ajouter une langue, écrivez son fichier dans [`client/texts/`](../client/texts), sa ligne dans [`client/src/texts.rs`](../client/src/texts.rs) et son bloc dans [`server/panel/i18n.js`](../server/panel/i18n.js).
+Pour ajouter une langue, écrivez son fichier dans [`client/texts/`](../client/texts) et [`android/texts/`](../android/texts), sa ligne dans [`client/src/texts.rs`](../client/src/texts.rs) et [`android/page/i18n.js`](../android/page/i18n.js) et son bloc dans [`server/panel/i18n.js`](../server/panel/i18n.js).
 
 ## Licence
 

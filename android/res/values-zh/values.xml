@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sharing">正在共享你的屏幕</string>
+    <string name="new_version">Sasco %s 已发布。</string>
+    <string name="update">更新</string>
+    <string name="later">以后</string>
+</resources>

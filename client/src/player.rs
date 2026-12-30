@@ -102,7 +102,7 @@ impl IMFMediaEngineNotify_Impl for Notify_Impl {
             // Comes from a pause in the middle of a jump, and the player goes on.
             && detail != MF_E_CLOCK_STATE_ALREADY_SET.0 as u32
         {
-            self.0.send(Event::PlayerFailed);
+            self.0.send(Event::PlayerFailed(format!("{detail:#x}")));
         }
         Ok(())
     }

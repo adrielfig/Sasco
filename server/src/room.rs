@@ -1,6 +1,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::body::Bytes;
 use serde::{Deserialize, Serialize};
@@ -17,6 +17,11 @@ const MAX_VOICE_PACKET: usize = 1500;
 
 /// Without the ones that people confuse when they read a code aloud or copy it by hand.
 const CODE_CHARACTERS: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+const MAX_REPORTS: usize = 50;
+
+/// The errors that the clients had, from the newest to the oldest.
+static REPORTS: Mutex<VecDeque<Value>> = Mutex::new(VecDeque::new());
 
 /// The rooms by their code.
 pub type Rooms = Arc<Mutex<HashMap<String, Room>>>;
@@ -76,6 +81,14 @@ pub enum Message {
     },
     Mic {
         on: bool,
+    },
+    /// Something went wrong in the device of the person.
+    Report {
+        /// `pc` or `phone`.
+        device: String,
+        /// Key of panel/i18n.js.
+        problem: String,
+        detail: String,
     },
 }
 
@@ -237,7 +250,24 @@ pub fn handle(rooms: &Rooms, room_id: &str, member_id: u32, message: Message) {
             member.mic = on;
             room.broadcast_members();
         }
+
+        Message::Report { device, problem, detail } => {
+            let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+            let mut reports = REPORTS.lock().unwrap();
+            reports.push_front(json!({
+                "time": now.as_millis() as u64,
+                "name": member.name,
+                "device": shorten(&device, 10),
+                "problem": shorten(&problem, 30),
+                "detail": shorten(&detail, 300),
+            }));
+            reports.truncate(MAX_REPORTS);
+        }
     }
+}
+
+pub fn reports() -> VecDeque<Value> {
+    REPORTS.lock().unwrap().clone()
 }
 
 pub async fn close_empty_rooms(rooms: Rooms) {

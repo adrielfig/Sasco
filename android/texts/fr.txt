@@ -1,0 +1,6 @@
+voices = Voix
+close_voices = Fermer les voix
+choose_file = Choisir une vidéo de cet appareil
+
+mic_failed = Le micro n’a pas pu être utilisé. Vérifiez que Sasco a l’autorisation de l’utiliser.
+video_failed = Cette vidéo n’a pas pu être lue sur ce téléphone.

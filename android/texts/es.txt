@@ -1,0 +1,6 @@
+voices = Voces
+close_voices = Cerrar voces
+choose_file = Elegir un vídeo de este dispositivo
+
+mic_failed = No se pudo usar el micrófono. Comprueba si Sasco tiene permiso para usarlo.
+video_failed = Este vídeo no se pudo reproducir en este móvil.

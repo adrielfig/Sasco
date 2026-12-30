@@ -17,8 +17,6 @@ const FULL_IMAGE_INTERVAL: u32 = FRAME_RATE * 60;
 pub struct Encoder {
     transform: IMFTransform,
     options: ICodecAPI,
-    /// What the decoder needs before the first image.
-    header: Vec<u8>,
 }
 
 pub struct Encoded {
@@ -43,12 +41,8 @@ impl Encoder {
             transform.SetOutputType(0, &output, 0)?;
             transform.SetInputType(0, &video_type(MFVideoFormat_NV12, width, height)?, 0)?;
 
-            let chosen = transform.GetOutputCurrentType(0)?;
-            let mut header = vec![0; chosen.GetBlobSize(&MF_MT_MPEG_SEQUENCE_HEADER)? as usize];
-            chosen.GetBlob(&MF_MT_MPEG_SEQUENCE_HEADER, &mut header, None)?;
-
             transform.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0)?;
-            Ok(Encoder { transform, options, header })
+            Ok(Encoder { transform, options })
         }
     }
 
@@ -64,11 +58,8 @@ impl Encoder {
             let mut images = Vec::new();
             while let Output::Image(output) = take_output(&self.transform)? {
                 let full = output.GetUINT32(&MFSampleExtension_CleanPoint).unwrap_or(0) == 1;
-                let mut data = bytes(&output)?;
-                if full && !data.starts_with(&self.header) {
-                    data.splice(..0, self.header.iter().copied());
-                }
-                images.push(Encoded { full, time: output.GetSampleTime()? as f64 / 10.0, data });
+                let time = output.GetSampleTime()? as f64 / 10.0;
+                images.push(Encoded { full, time, data: bytes(&output)? });
             }
             Ok(images)
         }

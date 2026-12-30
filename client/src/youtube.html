@@ -50,8 +50,11 @@
           setInterval(tell, 250);
         },
         onError: ({ data }) => tell({ error: ERRORS[data] ?? 'youtube_failed' }),
-        // Only a click inside the player changes the state without an order.
-        onStateChange: () => tell({ by_user: performance.now() - orderedAt > 1500 }),
+        // Without an order, only a click inside the player plays (1) or pauses (2).
+        // On a slow connection, the player goes through other states by itself.
+        onStateChange: ({ data }) => tell({
+          by_user: [1, 2].includes(data) && performance.now() - orderedAt > 1500,
+        }),
       },
     });
   }

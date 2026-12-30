@@ -59,7 +59,7 @@ pub fn start(voice: Sender<Vec<u8>>, events: Events) -> Result<Microphone> {
         });
         match result {
             Err(error) => drop(ready.send(Err(error))),
-            Ok(Err(_)) => events.send(Event::MicrophoneFailed),
+            Ok(Err(error)) => events.send(Event::MicrophoneFailed(error)),
             Ok(Ok(())) => {}
         }
     });

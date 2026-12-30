@@ -1,0 +1,6 @@
+voices = ボイス
+close_voices = ボイスを閉じる
+choose_file = この端末の動画を選ぶ
+
+mic_failed = マイクを使えませんでした。Sasco に使用が許可されているか確認してください。
+video_failed = この動画はこのスマートフォンで再生できませんでした。

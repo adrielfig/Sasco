@@ -4,8 +4,8 @@ use anyhow::Result;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Media::MediaFoundation::{
     CLSID_MFMediaEngineClassFactory, IMFAttributes, IMFMediaEngineClassFactory, IMFMediaEngineEx,
-    IMFMediaEngineNotify, IMFMediaEngineNotify_Impl, MF_MEDIA_ENGINE_CALLBACK,
-    MF_MEDIA_ENGINE_EVENT_ERROR, MF_MEDIA_ENGINE_EVENT_LOADEDMETADATA,
+    IMFMediaEngineNotify, IMFMediaEngineNotify_Impl, MF_E_CLOCK_STATE_ALREADY_SET,
+    MF_MEDIA_ENGINE_CALLBACK, MF_MEDIA_ENGINE_EVENT_ERROR, MF_MEDIA_ENGINE_EVENT_LOADEDMETADATA,
     MF_MEDIA_ENGINE_PLAYBACK_HWND, MF_MEDIA_ENGINE_READY_HAVE_FUTURE_DATA, MFCreateAttributes,
 };
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
@@ -95,10 +95,13 @@ impl Drop for Player {
 struct Notify(Events);
 
 impl IMFMediaEngineNotify_Impl for Notify_Impl {
-    fn EventNotify(&self, event: u32, _: usize, _: u32) -> windows::core::Result<()> {
+    fn EventNotify(&self, event: u32, _: usize, detail: u32) -> windows::core::Result<()> {
         if event == MF_MEDIA_ENGINE_EVENT_LOADEDMETADATA.0 as u32 {
             self.0.send(Event::PlayerReady);
-        } else if event == MF_MEDIA_ENGINE_EVENT_ERROR.0 as u32 {
+        } else if event == MF_MEDIA_ENGINE_EVENT_ERROR.0 as u32
+            // Comes from a pause in the middle of a jump, and the player goes on.
+            && detail != MF_E_CLOCK_STATE_ALREADY_SET.0 as u32
+        {
             self.0.send(Event::PlayerFailed);
         }
         Ok(())

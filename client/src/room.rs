@@ -1,7 +1,7 @@
 //! What happens in the room: people, chat, voice and the video, which everyone watches together.
 
 use std::sync::mpsc::Receiver;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -33,6 +33,7 @@ use crate::{Event, Events};
 /// The slider of the video moves in steps of a tenth of a second.
 const SEEK_STEPS: f64 = 10.0;
 const TICKS_PER_SECOND: u32 = 5;
+const REOPEN_INTERVAL: Duration = Duration::from_secs(10);
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
@@ -144,6 +145,7 @@ pub struct App {
     playback: Playback,
     /// Choosing another video while there is one.
     picking: bool,
+    reopened_at: Option<Instant>,
     dragging: bool,
 
     /// Where the window was before the full screen.
@@ -191,6 +193,7 @@ impl App {
             share: None,
             playback: Playback { playing: false, position: 0.0, at: Instant::now() },
             picking: false,
+            reopened_at: None,
             dragging: false,
             full: None,
             chat_open: false,
@@ -257,7 +260,7 @@ impl App {
                 }
                 self.sync(true);
             }
-            Event::PlayerFailed => self.show_picker("video_failed"),
+            Event::PlayerFailed => self.recover_player(),
             Event::Youtube(state) => self.take_youtube_state(state),
             Event::UploadFailed(error) => self.show_picker(&error),
             Event::MicrophoneFailed => {
@@ -595,6 +598,18 @@ impl App {
                 Ok(player) => self.media = Media::File { player, ready: false },
                 Err(_) => self.show_picker("video_failed"),
             }
+        }
+    }
+
+    /// The internet may drop in the middle of the film. A film that keeps failing is broken.
+    fn recover_player(&mut self) {
+        let played = matches!(self.media, Media::File { ready: true, .. });
+        let just_reopened = self.reopened_at.is_some_and(|at| at.elapsed() < REOPEN_INTERVAL);
+        if played && !just_reopened {
+            self.reopened_at = Some(Instant::now());
+            self.load_media();
+        } else {
+            self.show_picker("video_failed");
         }
     }
 
